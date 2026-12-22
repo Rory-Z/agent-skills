@@ -7,7 +7,7 @@ description: Create or update an EMQX pull request, optionally track it in GitHu
 
 Publish the current branch as an EMQX pull request.
 
-This skill prepares and publishes a committed snapshot, optionally tracks it in a project, and waits for the PR checks to pass. It does not independently run local tests, invoke code review, or run Ponytail review before publishing.
+This skill prepares and publishes a committed snapshot, optionally tracks it in a project, and waits for the PR checks to pass. Follow the user's and repository's code review instructions. This skill does not independently run Ponytail review before publishing.
 
 ## Args
 
@@ -24,7 +24,7 @@ This skill prepares and publishes a committed snapshot, optionally tracks it in 
    - If that fails, use the first existing local branch among `master` and `main`; ask only if neither exists.
 3. Refresh the base with `git fetch origin <base-branch>` and use `origin/<base-branch>` as `<base-ref>` when available; otherwise use the resolved local base branch.
 4. Inspect `git status --short` and the diff. Preserve unrelated user changes. If unrelated changes prevent a clean PR snapshot, stop and ask the user to isolate them; do not stash or commit them.
-5. Treat uncommitted requested changes as direct edits. Do not run tests, linters, builds, or other validation here.
+5. Treat uncommitted requested changes as direct edits. For this PR and any fixes, inspect the triggers, path filters, job conditions, and test commands in `.github/workflows/`. Do not run tests locally that GitHub Actions will run for this PR. Limit local tests to relevant coverage gaps. Do not start separate lint or build steps during PR preparation.
 6. Stage only requested files and commit them with a Conventional Commit message. If the worktree is already clean, do not create a no-op commit.
 7. Stop when `<base>...HEAD` is empty, whether or not a PR already exists. Do not create a no-op commit or PR.
 8. Derive a Conventional Commit title and body from the commits, diff, linked issue or spec, and repository PR template. For an existing PR, fetch its title and body first; preserve relevant human-authored context and issue links while updating stale descriptions to match the final change. Ask only if materially ambiguous.
@@ -76,8 +76,8 @@ When `--project` is present:
    - Invoke `/tdd` only for a well-understood behavior fix that lacks regression coverage, after confirming the public test seam with the user. If the original issue or spec is incomplete, return to `/implement`; it drives `/tdd` internally, so do not invoke it separately.
    - Report unrelated, external-flake, infrastructure, permission, or authentication failures as blockers instead of changing unrelated code.
 3. For an attributable fix, commit and push it, confirm the remote `headRefOid` equals local `HEAD`, and wait again.
-4. Before reporting success, confirm the PR's `headRefOid` still equals local `HEAD` and rerun `gh pr checks <pr-number>`. Do not report success while any check is pending or failing, or when the exact-head result could not be verified.
+4. Before reporting success, confirm the PR's `headRefOid` still equals local `HEAD` and rerun `gh pr checks <pr-number>`. Verify that the tests left to GitHub Actions actually ran for that head. Do not report success while any check is pending or failing, or when the exact-head result could not be verified.
 
 ## Final response
 
-Report the PR link, final `HEAD_SHA`, and exact-head PR check result. Include the project URL plus item ID or URL when requested. Name any check-fix skill and local verification used; otherwise state that local tests were not independently run before publishing. State that code review and Ponytail review were not independently run by this skill. Report `Project: failed - <reason>` when project tracking failed, and name any check that prevents success.
+Report the PR link, final `HEAD_SHA`, and exact-head PR check result. Include the project URL plus item ID or URL when requested. Name any check-fix skill used. Report the actual review status, distinguish local tests from GitHub Actions results, and flag any unverified tests. Report `Project: failed - <reason>` when project tracking failed, and name any check that prevents success.
