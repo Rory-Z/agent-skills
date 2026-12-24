@@ -41,6 +41,8 @@ Inspect the entire diff once, sharing context across the following perspectives.
 - **Spec:** check missing or partial requirements, incorrect implementations, and unrequested scope. Cite the requirement supporting each finding. Trace correctness, safety, and security consequences of the changed behavior, including relevant sibling callers.
 - **Ponytail:** identify concrete opportunities to delete unnecessary abstractions, speculative flexibility, duplicate code, or custom implementations covered by existing code, stdlib, or native features. State the location, what to cut, and the simpler replacement. Preserve required behavior and safeguards.
 
+  Use `$prune-tests` in inspection-only mode on every new or affected test case. Compare each case with existing tests and ask which regression in intended behavior would go undetected without it. Recommend the smallest set that still catches every distinct regression. Under **Advisories → Ponytail**, explain which redundant or ineffective cases to delete or merge and cite any overlapping tests. If only one case guards a behavior but asserts implementation details, recommend rewriting it to check that behavior directly.
+
 Record findings with file/line references, evidence, and the concrete consequence. Separate **Blocking findings** from **Advisories** and deduplicate defects without losing their supporting evidence.
 
 A finding blocks only for a documented-standard violation, concrete Spec defect or scope violation, or diff-attributable correctness, safety, or security defect. Code smells and Ponytail suggestions are advisory. If the same behavior violates the Spec, support that blocking finding with Spec evidence rather than promoting a simplification preference.
