@@ -38,6 +38,9 @@ Judge scope by required behavior: necessary changes to shared code, affected cal
 1. Capture the exact PR head SHA as `REVIEWED_HEAD`.
 2. Use `$code-review` against `<fixed-point>...HEAD`, passing the Inspection-only boundary and Scope responsibility criteria to both review sub-agents. Pass `--spec` when supplied. If its normal discovery finds no Spec, do not pause the monitoring workflow to ask for one; classify the Review Cycle as blocked.
 3. Independently use `$ponytail:ponytail-review` against the same diff with the Inspection-only boundary. Do not feed either review's conclusions into the other.
+
+   Use `$prune-tests` in inspection-only mode on every new or affected test case. Compare each case with existing tests and ask which regression in intended behavior would go undetected without it. Recommend the smallest set that still catches every distinct regression. Under **Advisories → Ponytail**, explain which redundant or ineffective cases to delete or merge and cite any overlapping tests. If only one case guards a behavior but asserts implementation details, recommend rewriting it to check that behavior directly.
+
 4. Separate the review output into **Blocking findings** and **Advisories**. A finding blocks only when it identifies at least one of:
    - a documented repository-standard violation;
    - a concrete Spec omission, incorrect implementation, or scope violation;
