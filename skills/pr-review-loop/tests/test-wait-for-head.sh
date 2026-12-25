@@ -29,6 +29,9 @@ case "$GH_TEST_MODE" in
     ;;
   closed) printf 'MERGED\told-head\n' ;;
   fail) echo "unavailable" >&2; exit 1 ;;
+  invalid)
+    if (( count > 3 )); then echo 'CLOSED'; else echo 'UNKNOWN'; fi
+    ;;
   *) exit 2 ;;
 esac
 SH
@@ -45,12 +48,12 @@ output="$(GH_TEST_MODE=closed GH_TEST_STATE="$state" PATH="$TEST_DIR/bin:$PATH" 
   "$ROOT/scripts/wait-for-head.sh" owner/repo 7 old-head)"
 [[ "$output" == $'closed\tMERGED' ]]
 
-: >"$state"
-set +e
-GH_TEST_MODE=fail GH_TEST_STATE="$state" PATH="$TEST_DIR/bin:$PATH" \
-  "$ROOT/scripts/wait-for-head.sh" owner/repo 7 old-head >"$TEST_DIR/out" 2>"$TEST_DIR/err"
-rc=$?
-set -e
-[[ "$rc" == 2 ]]
-[[ "$(<"$state")" == 3 ]]
-grep -F "GitHub read failed three times" "$TEST_DIR/err" >/dev/null
+for mode in fail invalid; do
+  : >"$state"
+  rc=0
+  GH_TEST_MODE="$mode" GH_TEST_STATE="$state" PATH="$TEST_DIR/bin:$PATH" \
+    "$ROOT/scripts/wait-for-head.sh" owner/repo 7 old-head >"$TEST_DIR/out" 2>"$TEST_DIR/err" || rc=$?
+  [[ "$rc" == 2 ]]
+  [[ "$(<"$state")" == 3 ]]
+  grep -Fq "GitHub read failed three times" "$TEST_DIR/err"
+done
