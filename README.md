@@ -43,8 +43,26 @@ ln -s /path/to/agent-skills/skills/pr-fix-loop ~/.agents/skills/pr-fix-loop
 
 Add future skills under `skills/<skill-name>/`, then create the matching link.
 
-Use `pr-review-once` for one single-agent Review Cycle across Standards, Spec,
-and Ponytail. It publishes the same SHA-bound result protocol as `pr-review-loop`
-and stops; invoke it again to review a successor head. `pr-review-loop` retains
-independent review perspectives and automatically reviews new heads after
-changes are requested. Both results can drive `pr-fix-loop`.
+## PR review and fixes
+
+Use an authenticated `gh` from any directory, including outside a Git checkout.
+
+```text
+$pr-review-once https://github.com/OWNER/REPO/pull/123
+$pr-review-loop 123 --repo OWNER/REPO
+```
+
+Inside a repository, a number alone uses the repository inferred by `gh`.
+Omit the target to use the current branch's PR. Optional `--spec <path>`
+selects a file at the reviewed head or an explicit absolute local path.
+
+Both skills use the same [single-agent review](skills/pr-review-once/review.md).
+Keep their source directories side by side when installing. They inspect the
+remote diff of an open, same-repository PR without changing the caller's checkout.
+They publish one SHA-bound Review Result per completed cycle. `pr-review-once`
+stops there. After requesting changes, `pr-review-loop` waits for a new head
+and reviews its full PR diff.
+
+Run `pr-fix-loop` in the development session on the PR branch. It consumes
+results from either skill and retains local worktree and push checks. When using
+`pr-review-once`, request another review after the fix is pushed.

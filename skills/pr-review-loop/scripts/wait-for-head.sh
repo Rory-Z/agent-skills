@@ -22,8 +22,8 @@ retry_or_exit() {
 }
 
 while :; do
-  if ! snapshot="$(gh pr view "$pr" --repo "$repo" --json state,headRefOid --jq '[.state, .headRefOid] | @tsv' 2>&1)"; then
-    retry_or_exit "$snapshot"
+  if ! snapshot="$(gh pr view "$pr" --repo "$repo" --json state,headRefOid --jq '[.state, .headRefOid] | @tsv')"; then
+    retry_or_exit "could not read $repo#$pr"
     continue
   fi
 
@@ -32,14 +32,13 @@ while :; do
     retry_or_exit "invalid PR state"
     continue
   fi
-  failures=0
-
   case "$state" in
     CLOSED|MERGED)
       printf 'closed\t%s\n' "$state"
       exit 0
       ;;
     OPEN)
+      failures=0
       if [[ "$head" != "$last_head" ]]; then
         printf 'head\t%s\n' "$head"
         exit 0

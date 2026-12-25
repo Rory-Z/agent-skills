@@ -5,11 +5,11 @@ This context defines the language used by reusable agent workflows in this repos
 ## Language
 
 **Review Cycle**:
-An evaluation of one exact pull-request head revision across Standards, Spec, and Ponytail. The once workflow shares context in one agent; the loop workflow uses independent reviews.
+One agent evaluates the entire remote pull-request diff for a specific base and head across Spec, correctness, safety, security, Standards and Ponytail. Both review workflows use the same checks.
 _Avoid_: Review round, review run
 
 **Review Session**:
-One invocation of the PR review workflow whose conclusions come only from its own Review Cycles and are never inherited from another Review Session.
+One invocation of a PR review workflow. The once workflow stops after one Review Cycle. The loop workflow can reuse unchanged context while verifying each new head. Neither inherits conclusions from another Review Session.
 _Avoid_: Reviewer, review process
 
 **Review Result**:
