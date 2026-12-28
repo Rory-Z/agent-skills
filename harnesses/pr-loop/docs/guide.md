@@ -1,12 +1,14 @@
-# Run the PR loop prototype
+# Run pr-loop
+
+Run the Go commands in this guide from the repository root.
 
 | Command | Effect |
 | --- | --- |
 | `review` | Read a GitHub PR and use Codex for a local report. |
-| [`run <PR-URL> --comment-only`](pr-loop-publication.md#review-and-comment-once) | Preview a single review. With a matching `--publish` digest, post at most one Review Result. Never fix or push. |
-| [`run`](pr-loop-publication.md) | Preview the plan with GitHub reads only. With a matching `--publish` digest, post Review Results and push validated fixes. |
-| [`status`](pr-loop-publication.md#observe-a-run) | Read the latest local snapshots. Use `--watch` to follow changes. |
-| [`resume <PR-URL>`](pr-loop-publication.md#recover-a-run) | Reconcile a pending operation and continue the authorized run. This can write to GitHub. |
+| [`run <PR-URL> --comment-only`](publication.md#review-and-comment-once) | Preview a single review. With a matching `--publish` digest, post at most one Review Result. Never fix or push. |
+| [`run`](publication.md) | Preview the plan with GitHub reads only. With a matching `--publish` digest, post Review Results and push validated fixes. |
+| [`status`](publication.md#observe-a-run) | Read the latest local snapshots. Use `--watch` to follow changes. |
+| [`resume <PR-URL>`](publication.md#recover-a-run) | Reconcile a pending operation and continue the authorized run. This can write to GitHub. |
 | `demo` and [`resume <demo-dir>`](#recover-a-comment-or-a-push) | Exercise the workflow locally with synthetic data. |
 | `experiment` | Use a real Codex model on a local fixture. |
 
@@ -18,7 +20,7 @@ run the binary from any directory.
 
 ```sh
 bin=$(mktemp -d)
-go build -o "$bin/pr-loop" ./cmd/pr-loop
+go build -o "$bin/pr-loop" ./harnesses/pr-loop
 "$bin/pr-loop" review https://github.com/OWNER/REPO/pull/123 --model gpt-6.3-astra
 ```
 
@@ -143,7 +145,7 @@ for more files. Missing essential evidence can still yield `blocked`.
 Once the harness selects evidence, it rechecks the PR, run attempt and
 artifact before the model sees it and after every turn or supplement.
 A stale or failed recheck discards the report. For either `run` plan,
-[enable CI evidence in the preview](pr-loop-publication.md#use-ci-evidence).
+[enable CI evidence in the preview](publication.md#use-ci-evidence).
 The saved plan controls `resume`. A local report grants no publication rights.
 
 ## Run the local demo
@@ -161,7 +163,7 @@ Build once to see the executable's exit codes directly.
 
 ```sh
 bin=$(mktemp -d)
-go build -o "$bin/pr-loop" ./cmd/pr-loop
+go build -o "$bin/pr-loop" ./harnesses/pr-loop
 "$bin/pr-loop" demo happy
 ```
 
@@ -199,7 +201,7 @@ The default demo and the default Go tests do not require Codex.
 ```sh
 "$bin/pr-loop" demo --codex happy
 "$bin/pr-loop" demo --codex pass
-go test -race -count=1 -tags=codex_integration ./...
+go test -race -count=1 -tags=codex_integration ./harnesses/pr-loop/...
 ```
 
 The CLI runs against an in-process Responses fixture on loopback. The
@@ -266,8 +268,8 @@ A synthetic development turn supplies the contract. The independent Review
 Session receives the contract and the full current diff. The Fix Session
 inherits the contract and receives all blocking findings. It can edit
 `page.go` directly. The harness uses the scope and finding rules from
-[Review Cycle](../skills/pr-review-once/review.md) and
-[Finding gates](../skills/pr-fix-loop/SKILL.md#finding-gates) in short prompts.
+[Review Cycle](../../../skills/pr-review-once/review.md) and
+[Finding gates](../../../skills/pr-fix-loop/SKILL.md#finding-gates) in short prompts.
 It checks the first verdict against the known starting case and rejects
 any other changed path. The held-out Go test runs in a fresh directory
 under `codex sandbox`. Its code stays out of the prompts.
@@ -367,7 +369,7 @@ Run the two-file control without credentials or a model. It uses Git,
 the Codex sandbox and a scripted reviewer and fixer.
 
 ```sh
-go test -count=1 -tags=replay -run '^TestReplaySnapshot$' ./internal/prloop
+go test -count=1 -tags=replay -run '^TestReplaySnapshot$' ./harnesses/pr-loop/internal/prloop
 ```
 
 For a model evaluation, choose a trusted local repository containing
@@ -394,7 +396,7 @@ Only use material you may share with that model.
 
 ```sh
 PR_LOOP_SNAPSHOT="$case_dir/replay.json" PR_LOOP_MODEL=gpt-6.3-astra \
-  go test -count=1 -v -tags=replay -run '^TestReplaySnapshotModel$' ./internal/prloop
+  go test -count=1 -v -tags=replay -run '^TestReplaySnapshotModel$' ./harnesses/pr-loop/internal/prloop
 ```
 
 The test reconstructs the head from the base and the diff, verifies its
@@ -413,7 +415,7 @@ measure the original PR's correctness or run its CI. The private directory
 contains source history and model transcripts. Keep it private.
 
 To test the full plan with real model calls and local GitHub responses,
-use the [publication replay](pr-loop-publication.md#replay-the-full-plan-locally).
+use the [publication replay](publication.md#replay-the-full-plan-locally).
 It checks the original snapshot and the injected change separately.
 
 ## Replay the PR #2 head waiter
@@ -423,7 +425,7 @@ It requires Git, the Linux Codex sandbox, Bash and GNU `timeout`. Local
 substitutes for `gh` and `sleep` avoid network access and ten-minute waits.
 
 ```sh
-go test -count=1 -v -tags=replay -run '^TestReplayPR2$' ./internal/prloop
+go test -count=1 -v -tags=replay -run '^TestReplayPR2$' ./harnesses/pr-loop/internal/prloop
 ```
 
 The temporary repository imports the merged PR #2 commit and its
@@ -446,7 +448,7 @@ The following command uses your Codex login and quota. It runs only PR #2.
 With `PR_LOOP_MODEL` set, omitting `-run` selects both model replays.
 
 ```sh
-PR_LOOP_MODEL=gpt-6.3-astra go test -count=1 -v -tags=replay -run '^TestReplayPR2Model$' ./internal/prloop
+PR_LOOP_MODEL=gpt-6.3-astra go test -count=1 -v -tags=replay -run '^TestReplayPR2Model$' ./harnesses/pr-loop/internal/prloop
 ```
 
 ## Replay the development version of PR #4
@@ -457,7 +459,7 @@ find Bash and jq on `/usr/bin:/bin`. The scripts use a local substitute for
 `gh`. All PR refs, pushes and comments stay local.
 
 ```sh
-go test -count=1 -v -tags=replay -run '^TestReplayPR4$' ./internal/prloop
+go test -count=1 -v -tags=replay -run '^TestReplayPR4$' ./harnesses/pr-loop/internal/prloop
 ```
 
 With `PR_LOOP_MODEL` unset, this runs a deterministic control without
@@ -476,7 +478,7 @@ your Codex login and quota. It sends the historical five-file diff and a
 synthetic handoff to the model at low effort.
 
 ```sh
-PR_LOOP_MODEL=gpt-6.3-astra go test -count=1 -v -tags=replay -run '^TestReplayPR4Model$' ./internal/prloop
+PR_LOOP_MODEL=gpt-6.3-astra go test -count=1 -v -tags=replay -run '^TestReplayPR4Model$' ./harnesses/pr-loop/internal/prloop
 ```
 
 The model run starts from its own checkout. It receives neither the scripted
@@ -536,7 +538,7 @@ Consult `state.json`, `comments.json` and
 
 ### Separate judgment from permission
 
-[ADR 0001](adr/0001-bound-pr-fix-recovery-epochs.md) is superseded.
+[ADR 0001](../../../docs/adr/0001-bound-pr-fix-recovery-epochs.md) is superseded.
 The current Skill has no recovery interview. This comparison is confined
 to the PR #4 replay tests. It cannot resume a run, change a budget or
 publish an authorization. The historical resolver still has to pass its
@@ -553,7 +555,7 @@ that the model cannot confirm its own proposal and that editing the review
 with the same ID invalidates confirmation. No human input is collected.
 
 ```sh
-go test -count=1 -v -tags=replay -run '^TestDecisionBoundary$' ./internal/prloop
+go test -count=1 -v -tags=replay -run '^TestDecisionBoundary$' ./harnesses/pr-loop/internal/prloop
 ```
 
 The optional model test uses a fresh read-only session and consumes quota.
@@ -563,7 +565,7 @@ The harness compares the recommendations with the expected outcomes
 locally. It treats `unclear` as a stop. No Fix Session starts.
 
 ```sh
-PR_LOOP_DECISION_MODEL=gpt-6.3-astra go test -count=1 -v -tags=replay -run '^TestPR4DecisionModel$' ./internal/prloop
+PR_LOOP_DECISION_MODEL=gpt-6.3-astra go test -count=1 -v -tags=replay -run '^TestPR4DecisionModel$' ./harnesses/pr-loop/internal/prloop
 ```
 
 The log lists recommendations and usage for the entire batch. This
@@ -629,6 +631,6 @@ establish review accuracy or token savings relative to the standalone skills.
 A directory lock covers the single fixture. Recovery supports the offline
 demo's recorded comment and push windows. Interruptions during a local
 commit or model turn still require inspection.
-For the separate GitHub workflow, see the [publication pilot](pr-loop-publication.md).
+For the separate GitHub workflow, see the [publication pilot](publication.md).
 It has its own session, recovery and Rex behavior. CI retries and a
 background monitor remain outside the pilot.

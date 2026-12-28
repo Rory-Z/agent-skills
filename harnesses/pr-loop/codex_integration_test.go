@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Rory-Z/agent-skills/internal/prloop"
+	"github.com/Rory-Z/agent-skills/harnesses/pr-loop/internal/prloop"
 )
 
 func TestCodexCrashAfterPush(t *testing.T) {

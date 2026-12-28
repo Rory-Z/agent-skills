@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Rory-Z/agent-skills/internal/prloop"
+	"github.com/Rory-Z/agent-skills/harnesses/pr-loop/internal/prloop"
 )
 
 // Run the actual entry point in a separate process so os.Exit skips defers.

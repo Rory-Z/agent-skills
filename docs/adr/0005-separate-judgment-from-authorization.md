@@ -25,6 +25,6 @@ to the run, proposal and review snapshot. Recheck them immediately before
 use. Never infer consent from the proposal, model output or PR text.
 
 [ADR 0001](0001-bound-pr-fix-recovery-epochs.md) remains superseded.
-The [PR #4 comparison](../pr-loop.md#separate-judgment-from-permission)
+The [PR #4 comparison](../../harnesses/pr-loop/docs/guide.md#separate-judgment-from-permission)
 simulates this distinction. It adds no recovery command or mandatory
 interview to the current workflow.

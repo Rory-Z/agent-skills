@@ -9,8 +9,13 @@ links continue to work. A change to the contract between a skill and a
 harness can ship with its tests in one pull request. Running a standalone
 skill does not require building a harness.
 
-Use one Go module at the repository root. Give each harness its own command
-under `cmd/` and keep workflow decisions and tests under `internal/`.
-The first command is `pr-loop`. Extract shared integrations when another
-harness needs the same behavior. Each harness owns its authorization rules
-and stop conditions.
+Keep each harness in `harnesses/<name>/`, including its command, private
+packages, tests and documentation. For example,
+[`pr-loop`](../../harnesses/pr-loop/) owns its authorization rules and
+stop conditions. Extract shared code only when another harness needs it.
+
+Use one Go module at the repository root. The root
+[`contracts.go`](../../contracts.go) embeds the review and fix rules
+directly from `skills/`. Go embed patterns cannot reach a parent directory.
+This keeps one copy of each rule and lets the binary run outside the
+checkout.

@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Rory-Z/agent-skills/internal/prloop"
+	"github.com/Rory-Z/agent-skills/harnesses/pr-loop/internal/prloop"
 )
 
 const usage = `pr-loop review reads GitHub and prints a local report. It never publishes.

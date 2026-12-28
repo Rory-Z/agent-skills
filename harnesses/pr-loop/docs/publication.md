@@ -6,7 +6,7 @@ provider. Live trials confirmed a `blocked` result in comment-only mode
 and a `pass` in full mode. Both left the PR head unchanged. Live fixes
 and pushes remain unverified. Use a disposable PR you control to test them.
 
-For a local model report, use [`pr-loop review`](pr-loop.md#review-a-github-pr-without-publishing).
+For a local model report, use [`pr-loop review`](guide.md#review-a-github-pr-without-publishing).
 That report cannot authorize a write. To check a plan without calling a
 model, use the preview below.
 
@@ -22,7 +22,7 @@ Replace the fictional values in these examples.
 
 ```sh
 bin=$(mktemp -d)/pr-loop
-go build -o "$bin" ./cmd/pr-loop
+go build -o "$bin" ./harnesses/pr-loop
 url=https://github.com/OWNER/REPO/pull/123
 ```
 
@@ -91,7 +91,7 @@ reads no Actions data. Changing this option changes the approval digest.
 Omit it to keep the default review and its existing authorization.
 
 The authorized run needs Actions read access. It applies the
-[same workflow, artifact and field checks as the read-only review](pr-loop.md#compare-an-inline-patch-with-a-ci-render).
+[same workflow, artifact and field checks as the read-only review](guide.md#compare-an-inline-patch-with-a-ci-render).
 It accepts a single changed `kustomization.yaml`. A full run also checks
 that the CI tree matches the head tree in the private Git repository.
 Only job logs and artifact downloads can follow one redirect to a signed
@@ -320,8 +320,8 @@ threshold. The harness checks before starting another turn or committing
 a fix. Each Codex invocation has a two-minute timeout. The harness does
 not estimate unreported usage or guarantee lower cost.
 
-Follow [ADR 0004](adr/0004-isolate-pr-loop-fixes-in-a-detached-worktree.md)
-and [ADR 0005](adr/0005-separate-judgment-from-authorization.md).
+Follow [ADR 0004](../../../docs/adr/0004-isolate-pr-loop-fixes-in-a-detached-worktree.md)
+and [ADR 0005](../../../docs/adr/0005-separate-judgment-from-authorization.md).
 
 ## Recover a run
 
@@ -397,7 +397,7 @@ fast-forward pull.
   Select the newest trusted final v1 marker for this head. Check its ID,
   author and complete body digest. Treat an existing result as a concurrency
   baseline. Only this run's confirmed blocking findings can start a fix.
-- Each completed review needs all [review checks](../skills/pr-review-once/review.md)
+- Each completed review needs all [review checks](../../../skills/pr-review-once/review.md)
   and one changed-line label per file. A caller citation must quote an
   added line of production code or a production line from a supplied file.
   Tests can support the explanation. A test-only caller cannot authorize
@@ -438,8 +438,8 @@ run the integration suite without paid model tests.
 
 ```sh
 unset PR_LOOP_MODEL PR_LOOP_SNAPSHOT PR_LOOP_PILOT_SNAPSHOT PR_LOOP_DECISION_MODEL
-go vet -tags=codex_integration,replay ./...
-go test -race -count=1 -tags=codex_integration,replay ./...
+go vet -tags=codex_integration,replay ./harnesses/pr-loop/...
+go test -race -count=1 -tags=codex_integration,replay ./harnesses/pr-loop/...
 ```
 
 The CLI tests supply synthetic histories and scripted Responses events on
@@ -452,7 +452,7 @@ accuracy, delivery of Rex notifications, or GitHub permissions.
 
 This opt-in test consumes model quota. Use a trusted repository whose
 contents you can share with the model. Prepare the
-[snapshot JSON](pr-loop.md#replay-a-local-pr-snapshot) outside the
+[snapshot JSON](guide.md#replay-a-local-pr-snapshot) outside the
 repository. Add `spec` with a regular file at the original head. Choose
 a different file for the injected change. The base must be an ancestor
 of the original head.
@@ -461,7 +461,7 @@ of the original head.
 jq '. + {spec:"docs/requirements.md"}' "$case_dir/replay.json" > "$case_dir/pilot.json"
 PR_LOOP_PILOT_SNAPSHOT="$case_dir/pilot.json" PR_LOOP_MODEL=gpt-6.3-astra \
   go test -count=1 -timeout 25m -v -tags=replay \
-  -run '^TestReplayPublicationModel$' ./internal/prloop
+  -run '^TestReplayPublicationModel$' ./harnesses/pr-loop/internal/prloop
 ```
 
 The test creates one synthetic development handoff and forks it separately
@@ -493,5 +493,5 @@ published author, permalink, v1 marker, one scoped commit, exact push
 destination, full review at the new head, separate CI result and unchanged
 development checkout. Check interruptions for duplicates. Stop on any
 unexpected write, missing evidence or lost work. Keep CI reruns disabled
-until [ADR 0002](adr/0002-bound-pr-fix-ci-retries.md) can be enforced
+until [ADR 0002](../../../docs/adr/0002-bound-pr-fix-ci-retries.md) can be enforced
 across restarts.
