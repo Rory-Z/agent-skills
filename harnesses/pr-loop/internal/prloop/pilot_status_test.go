@@ -25,6 +25,11 @@ func TestPreviewAndLocalStatus(t *testing.T) {
 	if err != nil || !ok || strings.TrimSpace(digest) != g.approval() || f.posts != 0 {
 		t.Fatal(err, out.String())
 	}
+	changed := o
+	changed.Effort = "high"
+	if err := p.start(changed, g.approval(), io.Discard); err == nil || !strings.Contains(err.Error(), "approval does not match") || f.posts != 0 {
+		t.Fatal("changed effort kept its approval", err)
+	}
 	o.Check = "different check"
 	if err := p.start(o, g.approval(), io.Discard); err == nil {
 		t.Fatal("changed scope kept its approval")

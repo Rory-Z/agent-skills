@@ -2,6 +2,7 @@ package prloop
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -23,8 +24,22 @@ var threadID = regexp.MustCompile("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 var apiKeyPattern = regexp.MustCompile(`\bsk-[A-Za-z0-9_-]{32,}\b`)
 
 type codexCLI struct {
-	bin, root, endpoint string
-	live                *experiment
+	bin, root, endpoint, effort string
+	live                        *experiment
+}
+
+const DefaultEffort = "low"
+
+func validateModel(model, effort string) error {
+	if !modelName.MatchString(model) {
+		return errors.New("set --model or model in config.yaml to a Codex model name")
+	}
+	switch effort {
+	case "", "none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent":
+		return nil
+	default:
+		return errors.New("invalid Codex reasoning effort in --effort or config.yaml")
+	}
 }
 
 func (c codexCLI) exec(id string, prompt []byte, role string) (string, string, error) {
@@ -52,12 +67,13 @@ func (c codexCLI) exec(id string, prompt []byte, role string) (string, string, e
 		"-c", fmt.Sprintf("model_providers.offline={name=\"offline\",base_url=%q,wire_api=\"responses\"}", c.endpoint+"/v1"),
 	}
 	timeout := 20 * time.Second
+	effort := cmp.Or(c.effort, DefaultEffort)
 	if c.live != nil {
 		timeout = 2 * time.Minute
 		args = []string{"exec", "--json", "--ignore-user-config", "--ignore-rules", "-c", "approval_policy=\"never\"",
 			"-c", "default_permissions=\"trial\"", "-c", c.live.permissions(work, role == "fix")}
 		if !fork {
-			args = append(args, "--web-search", "disabled", "--model", c.live.model, "--effort", "low")
+			args = append(args, "--web-search", "disabled", "--model", c.live.model, "--effort", effort)
 		}
 		if role == "review" || role == "fix" {
 			args = append(args, "--disable", "apps", "--disable", "plugins", "--disable", "multi_agent", "--disable", "memories")
@@ -121,7 +137,7 @@ func (c codexCLI) exec(id string, prompt []byte, role string) (string, string, e
 		return "", "", fmt.Errorf("Codex CLI failed for thread %q: %w", id, err)
 	}
 	if c.live != nil && !fork {
-		stats := turnStats{Role: role, Model: c.live.model, Milliseconds: time.Since(start).Milliseconds()}
+		stats := turnStats{Role: role, Model: c.live.model, Effort: effort, Milliseconds: time.Since(start).Milliseconds()}
 		if role == "review" && id != "" {
 			stats.Role = "re-review"
 		}

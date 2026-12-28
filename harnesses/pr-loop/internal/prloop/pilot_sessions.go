@@ -171,6 +171,7 @@ func (r *run) prepareSessions(resuming bool) error {
 		return err
 	}
 	r.live, cli.live = live, live
+	cli.effort = g.Effort
 	r.driver = &sessionDriver{codexCLI: cli}
 	if err := r.prepareRuntime(); err != nil {
 		return err

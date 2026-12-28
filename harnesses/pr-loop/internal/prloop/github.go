@@ -302,7 +302,10 @@ func (p prInfo) reviewDiff(contract, diff string, ask func(string) (string, erro
 }
 
 // Review runs an isolated read-only session. No Git checkout, Fix Session or publication.
-func Review(target, model, spec, evidence string, merged, allowContext bool, out io.Writer) (err error) {
+func Review(target, model, effort, spec, evidence string, merged, allowContext bool, out io.Writer) (err error) {
+	if err := validateModel(model, effort); err != nil {
+		return err
+	}
 	var report *renderEvidence
 	if evidence != "" {
 		if evidence != renderArtifact {
@@ -324,6 +327,7 @@ func Review(target, model, spec, evidence string, merged, allowContext bool, out
 			if err != nil {
 				return "", err
 			}
+			cli.effort = effort
 			cli.live, err = newExperiment(model, experimentCase{})
 			if err != nil {
 				return "", err
@@ -349,7 +353,7 @@ func Review(target, model, spec, evidence string, merged, allowContext bool, out
 		return raw, err
 	}
 	p, a, err := githubGET(dir).review(target, spec, merged, allowContext, report, ask)
-	usage := turnStats{Role: "review", Model: model}
+	usage := turnStats{Role: "review", Model: model, Effort: effort}
 	if cli.live != nil {
 		for _, turn := range cli.live.turns {
 			usage.Input += turn.Input

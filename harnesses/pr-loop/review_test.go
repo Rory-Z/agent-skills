@@ -60,6 +60,7 @@ test ! -e ../work && test ! -e ../dev
 if test "$1" = sandbox; then touch ../probe; exit 0; fi
 test -f ../probe && test "$1" = exec
 test -L "$CODEX_HOME/auth.json"
+echo "$*" >> "$(dirname "$0")/calls"
 for required in '--disable shell_tool' '--disable apps' '--disable plugins' '--disable multi_agent' '--disable memories' '--output-schema'; do
   case " $* " in *" $required "*) ;; *) exit 1;; esac
 done
@@ -94,12 +95,24 @@ OUTPUT
 `)
 	const url = "https://github.com/demo/project/pull/7"
 	t.Setenv("MOVE", "")
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	if err := os.Mkdir(filepath.Join(dir, "pr-loop"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	cli(t, 2, "review", url)
 	out := cli(t, 0, "review", url, "--model", "demo")
 	if !json.Valid([]byte(out)) || !strings.Contains(out, `"verdict":"pass"`) || !strings.Contains(out, `"input_tokens":42`) || !strings.Contains(out, `"reviewed":["x:1"]`) || strings.Contains(out, `"evidence"`) {
 		t.Fatal(out)
 	}
 	t.Setenv("MOVE", "1")
-	out = cli(t, 1, "review", url, "--model", "demo")
+	write("pr-loop/config.yaml", "model: from-config\neffort: bad\n")
+	for _, args := range [][]string{{"review", url}, {"run", url, "--comment-only", "--spec", "rule.md"}} {
+		if msg := cli(t, 1, args...); !strings.Contains(msg, "invalid Codex reasoning effort") {
+			t.Fatal(msg)
+		}
+	}
+	write("pr-loop/config.yaml", "model: from-config\neffort: medium\n")
+	out = cli(t, 1, "review", url)
 	if !strings.Contains(out, "stale") || !strings.Contains(out, "review tokens: 49") || strings.Contains(out, "All covered") {
 		t.Fatal(out)
 	}
@@ -111,7 +124,13 @@ OUTPUT
 		t.Fatal(string(data), err)
 	}
 	t.Setenv("MOVE", "")
-	out = cli(t, 0, "review", url, "--model", "demo", "--context", "--evidence", "kubernetes-rendered")
+	out = cli(t, 0, "review", url, "--model", "demo", "--effort", "high", "--context", "--evidence", "kubernetes-rendered")
+	calls, err := os.ReadFile(filepath.Join(dir, "calls"))
+	if err != nil || strings.Count(string(calls), "--model demo --effort low ") != 1 ||
+		strings.Count(string(calls), "--model from-config --effort medium ") != 1 ||
+		strings.Count(string(calls), "--model demo --effort high ") != 2 {
+		t.Fatal("unexpected settings for initial and resumed review calls", string(calls), err)
+	}
 	var report struct {
 		Context  []struct{ Path string }
 		Evidence struct {
@@ -120,13 +139,15 @@ OUTPUT
 		}
 		Turns []json.RawMessage
 		Usage struct {
-			Calls  int
-			Input  int `json:"input_tokens"`
-			Output int `json:"output_tokens"`
-			Cached int `json:"cached_input_tokens"`
+			Model, Effort string
+			Calls         int
+			Input         int `json:"input_tokens"`
+			Output        int `json:"output_tokens"`
+			Cached        int `json:"cached_input_tokens"`
 		}
 	}
 	if json.Unmarshal([]byte(out), &report) != nil || report.Evidence.Used || report.Evidence.Reason == "" ||
+		report.Usage.Model != "demo" || report.Usage.Effort != "high" ||
 		len(report.Context) != 1 || report.Context[0].Path != "rule.md" ||
 		len(report.Turns) != 2 || report.Usage.Calls != 2 || report.Usage.Input != 97 || report.Usage.Output != 16 || report.Usage.Cached != 40 {
 		t.Fatal(out)

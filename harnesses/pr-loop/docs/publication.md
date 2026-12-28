@@ -16,6 +16,9 @@ Use Go 1.22+ on Linux with Git, an authenticated GitHub CLI and the
 installed `~/.agents/skills/prune-tests/SKILL.md` inspection rules.
 Build from the root of this repo. The binary embeds the review checks
 and fix gates from the skills. Rebuild it after changing those contracts.
+Both plans use the [model defaults](../README.md#set-model-defaults)
+unless you override them with `--model` or `--effort`. Check the resolved
+`Model` and `Effort` in the preview. The same pair applies to review and fix.
 
 Choose an open, same-repository PR and an explicit Spec at its head.
 Replace the fictional values in these examples.
@@ -154,7 +157,7 @@ digest=REPLACE_WITH_THE_REVIEWED_DIGEST
 "$bin" "$@" --publish "$digest"
 ```
 
-The digest binds the mode, current review rules, evidence option and limits, fix gates,
+The digest binds the model, effort, mode, review rules, evidence option and limits, fix gates,
 check, session ID and budgets. It detects changes between preview and
 launch. Anyone who can read the plan can compute this digest. The caller
 controls authorization. A changed plan requires a new decision. A URL, a
@@ -174,6 +177,7 @@ Do not pass tokens through Rex arguments or environment options.
 ```sh
 rex run --focus=false --keep-open --shell=none --cwd "$PWD" --label pr-loop -- \
   /usr/bin/env "CODEX_HOME=${CODEX_HOME:-$HOME/.codex}" \
+  "XDG_CONFIG_HOME=${XDG_CONFIG_HOME:-$HOME/.config}" \
   "XDG_STATE_HOME=${XDG_STATE_HOME:-$HOME/.local/state}" \
   "$bin" "$@" --publish "$digest"
 ```
@@ -313,8 +317,12 @@ projects and inspect the outcome before merging.
 
 A comment-only run allows one review and zero pushes. The full plan
 allows at most two validated pushes and one Review Result per completed
-Review Cycle. A third review can pass or stop the run. The
-300,000-token threshold counts the run's input (including cached input)
+Review Cycle. The second push allows a follow-up fix after re-review.
+The limit bounds GitHub writes and the CI runs they can trigger.
+After the second push, a third review can pass. Another request for
+changes stops the run with `blocked` and preserves the worktree.
+
+The 300,000-token threshold counts the run's input (including cached input)
 and output, excluding prior development usage. A model turn can cross the
 threshold. The harness checks before starting another turn or committing
 a fix. Each Codex invocation has a two-minute timeout. The harness does

@@ -11,16 +11,18 @@ import (
 
 const usage = `pr-loop review reads GitHub and prints a local report. It never publishes.
 
-  pr-loop review <PR-URL> --model <model> [--spec <repo-path>] [--merged] [--context]
+  pr-loop review <PR-URL> [--model <model>] [--effort <level>] [--spec <repo-path>] [--merged] [--context]
                  [--evidence kubernetes-rendered]
-  pr-loop run <PR-URL> --comment-only --model <model> --spec <repo-path>
+  pr-loop run <PR-URL> --comment-only [--model <model>] [--effort <level>] --spec <repo-path>
               [--evidence kubernetes-rendered] [--trusted-reviewer <login>] [--publish <plan-digest>]
-  pr-loop run <PR-URL> --from <session-id> --model <model> --spec <repo-path>
+  pr-loop run <PR-URL> --from <session-id> [--model <model>] [--effort <level>] --spec <repo-path>
               --allow <tracked-path> --check <command> [--evidence kubernetes-rendered]
               [--trusted-reviewer <login>] [--publish <plan-digest>]
     Preview by default. Repeat --allow or --trusted-reviewer for more entries.
     --publish with --comment-only authorizes one Review Result and no fixes or pushes.
     Without --comment-only, --publish can also push fixes to the approved branch.
+    review and run read model and effort from ~/.config/pr-loop/config.yaml (or $XDG_CONFIG_HOME/pr-loop/config.yaml).
+    Flags override these settings. A model is required. Effort defaults to low. Resume uses the saved plan.
   pr-loop status [<PR-URL>] [--watch]  Read local progress without a GitHub login
   pr-loop resume <PR-URL>             Reconcile and continue the approved run
   pr-loop demo [--codex] [scenario]  Run a local PR with an optional offline Codex CLI
@@ -44,8 +46,10 @@ func main() {
 		return
 	case args[0] == "review" && len(args) >= 2:
 		flags := flag.NewFlagSet("review", flag.ExitOnError)
-		model := flags.String("model", "", "Codex model for a read-only review")
-		var spec string
+		var model, effort, spec string
+		if err = modelFlags(flags, &model, &effort); err != nil {
+			break
+		}
 		flags.Func("spec", "repository-relative file at the PR head", func(path string) error {
 			if path == "" {
 				return fmt.Errorf("empty spec path")
@@ -57,17 +61,19 @@ func main() {
 		context := flags.Bool("context", false, "let the reviewer request up to four repository files at the PR head")
 		evidence := flags.String("evidence", "", "compare changed inline patches with the kubernetes-rendered CI artifact")
 		flags.Parse(args[2:])
-		if *model == "" || flags.NArg() != 0 {
+		if model == "" || effort == "" || flags.NArg() != 0 {
 			fmt.Fprint(os.Stderr, usage)
 			os.Exit(2)
 		}
-		err = prloop.Review(args[1], *model, spec, *evidence, *merged, *context, os.Stdout)
+		err = prloop.Review(args[1], model, effort, spec, *evidence, *merged, *context, os.Stdout)
 	case args[0] == "run" && len(args) >= 2:
 		opts := prloop.RunOptions{URL: args[1]}
 		flags := flag.NewFlagSet("run", flag.ExitOnError)
 		flags.BoolVar(&opts.CommentOnly, "comment-only", false, "publish at most one Review Result, without any fix or push")
 		flags.StringVar(&opts.From, "from", "", "development session UUID")
-		flags.StringVar(&opts.Model, "model", "", "Codex model")
+		if err = modelFlags(flags, &opts.Model, &opts.Effort); err != nil {
+			break
+		}
 		flags.StringVar(&opts.Spec, "spec", "", "repository-relative Spec at the PR head")
 		flags.StringVar(&opts.Evidence, "evidence", "", "verify the kubernetes-rendered CI artifact at each PR head")
 		flags.StringVar(&opts.Check, "check", "", "operator-approved check in the sandbox")
@@ -75,7 +81,7 @@ func main() {
 		flags.Func("trusted-reviewer", "additional trusted GitHub login", func(s string) error { opts.Trusted = append(opts.Trusted, s); return nil })
 		approval := flags.String("publish", "", "digest shown by preview")
 		flags.Parse(args[2:])
-		if flags.NArg() != 0 {
+		if opts.Effort == "" || flags.NArg() != 0 {
 			fmt.Fprint(os.Stderr, usage)
 			os.Exit(2)
 		}

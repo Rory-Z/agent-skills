@@ -146,6 +146,7 @@ set -- "${@/"$0"/"$runtime"}"
 if [ "$1" = sandbox ]; then exec %q "$@"; fi
 test "$1" = exec
 shift
+if [[ " $* " != *" fork "* ]]; then [[ " $* " == *" --effort high "* ]]; fi
 # Only the synthetic provider lacks a model catalog. Preserve all other warnings.
 %q exec -c 'model_provider="offline"' -c 'model_providers.offline={name="offline",base_url="%s/v1",wire_api="responses"}' "$@" | /usr/bin/jq -c 'select((.item.type=="error" and .item.severity=="warning" and (.item.message | startswith("Model metadata for ")))|not)'
 `, runtime.live.runtime, cli.bin, cli.bin, server.URL)
@@ -156,7 +157,7 @@ shift
 	t.Setenv("GH_TOKEN", "fixture-only")
 	l.add(account{4, "other"}, "PRIVATE_COMMENT")
 	opts := pilotOptions()
-	opts.From, opts.Model = dev, "test-model"
+	opts.From, opts.Model, opts.Effort = dev, "test-model", "high"
 	return l, opts
 }
 
@@ -170,7 +171,7 @@ func TestPilotCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, digest, ok := strings.Cut(out.String(), "--publish ")
-	if !ok || l.posts != 0 || l.pushes != 0 {
+	if !ok || !strings.Contains(out.String(), `"Effort":"high"`) || l.posts != 0 || l.pushes != 0 {
 		t.Fatal(out.String())
 	}
 	if err := l.service.start(o, strings.TrimSpace(digest), &out); err != nil {
@@ -431,7 +432,7 @@ func TestCommentOnlyPublication(t *testing.T) {
 				t.Fatal("comment-only used the Git transport")
 				return "", nil
 			}
-			o := RunOptions{URL: opts.URL, Model: opts.Model, Spec: opts.Spec, CommentOnly: true}
+			o := RunOptions{URL: opts.URL, Model: opts.Model, Effort: opts.Effort, Spec: opts.Spec, CommentOnly: true}
 			l.push, l.protected = false, true
 			head := l.pr.Head.SHA
 			invisible := scenario == "late receipt"

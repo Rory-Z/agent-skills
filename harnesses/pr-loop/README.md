@@ -16,7 +16,39 @@ make install
 The default destination is `~/.local/bin/pr-loop`. Add `~/.local/bin`
 to your `PATH` or choose another directory with
 `make install GOBIN="$HOME/bin"`. Reinstall after changing the embedded
-review or fix rules. Installation leaves the standalone skills untouched.
+review or fix rules. Installation leaves the standalone skills and your
+configuration untouched.
+
+## Set model defaults
+
+For `review` and `run`, save your defaults in `~/.config/pr-loop/config.yaml`.
+If you set `XDG_CONFIG_HOME`, use `$XDG_CONFIG_HOME/pr-loop/config.yaml`.
+
+```yaml
+model: gpt-6.3-astra
+effort: low
+```
+
+Each command reads the file at startup. Override either setting for one
+invocation with `--model` or `--effort`. Choose an effort supported by
+the selected model. Without a configured model, pass `--model`. The
+default effort is `low`. For a full `run`, use the model from the
+development session.
+
+```sh
+url=https://github.com/OWNER/REPO/pull/123
+pr-loop review "$url" --context
+pr-loop review "$url" --context --effort high
+```
+
+These commands use model quota and print a local report. The optional
+`--context` lets the model request one batch of up to four files
+(32 KiB total) from the reviewed commit. For example, it can check
+a caller outside the diff. Both `run` modes already support these requests.
+
+Only `model` and `effort` belong in this file. The harness ignores the
+Codex user configuration. A publication plan records both settings.
+Preview again after changing either value. `resume` uses the saved plan.
 
 ## Try the local demo
 

@@ -18,7 +18,7 @@ func (u tokenUsage) valid() bool {
 }
 
 type turnStats struct {
-	Model, Role            string
+	Model, Role, Effort    string
 	Milliseconds           int64
 	Calls, Commands, Edits int
 	compacted              bool

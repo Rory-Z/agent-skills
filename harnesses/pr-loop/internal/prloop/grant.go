@@ -13,9 +13,9 @@ import (
 
 // RunOptions are supplied by the operator, never by a PR or a model.
 type RunOptions struct {
-	URL, From, Model, Spec, Check, Evidence string
-	Allow, Trusted                          []string
-	CommentOnly                             bool
+	URL, From, Model, Effort, Spec, Check, Evidence string
+	Allow, Trusted                                  []string
+	CommentOnly                                     bool
 }
 
 type grant struct {
@@ -29,6 +29,8 @@ type grant struct {
 	PriorAuthor, PriorDigest            string
 	CommentOnly                         bool   `json:",omitempty"`
 	Evidence                            string `json:",omitempty"`
+	// Older plans used low implicitly. Omit their missing field when checking the digest.
+	Effort string `json:",omitempty"`
 }
 
 func (g grant) approval() string {
@@ -62,8 +64,11 @@ func (o RunOptions) validate() (pullTarget, error) {
 	if err != nil {
 		return t, err
 	}
-	if !modelName.MatchString(o.Model) || !validPath(o.Spec) {
-		return t, errors.New("run requires --model NAME and --spec PATH")
+	if err := validateModel(o.Model, o.Effort); err != nil {
+		return t, err
+	}
+	if !validPath(o.Spec) {
+		return t, errors.New("run requires --spec PATH")
 	}
 	if o.Evidence != "" && o.Evidence != renderArtifact {
 		return t, errors.New("expected --evidence kubernetes-rendered")
@@ -135,7 +140,7 @@ func (a *githubAPI) plan(o RunOptions, rules string) (*grant, error) {
 	}
 	prior := effective(cs, p.Head.SHA, 0)
 	return &grant{Target: t, Identity: id, Trusted: users, Head: p.Head.SHA, Spec: o.Spec, SpecDigest: bodyDigest(spec), RulesDigest: rulesDigest(rules, o.Evidence, o.CommentOnly), Evidence: o.Evidence,
-		CommentOnly: o.CommentOnly, From: o.From, Model: o.Model, Check: o.Check, Allow: o.Allow, PriorID: prior.ID, PriorAuthor: prior.Author, PriorDigest: bodyDigest(prior.Body)}, nil
+		CommentOnly: o.CommentOnly, From: o.From, Model: o.Model, Effort: o.Effort, Check: o.Check, Allow: o.Allow, PriorID: prior.ID, PriorAuthor: prior.Author, PriorDigest: bodyDigest(prior.Body)}, nil
 }
 
 func (a *githubAPI) scan(t pullTarget, p pullDetails, users []account) ([]comment, error) {

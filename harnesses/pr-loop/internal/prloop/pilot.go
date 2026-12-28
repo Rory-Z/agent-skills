@@ -253,6 +253,9 @@ func savedRun(dir string) (State, error) {
 	if s.Grant == nil || s.Engine != "github" || s.Approval != s.Grant.approval() || !strings.HasPrefix(s.Run, "run-") || filepath.Base(s.Run) != s.Run {
 		return s, errors.New("inconsistent run identity or approval")
 	}
+	if err := validateModel(s.Grant.Model, s.Grant.Effort); err != nil {
+		return s, err
+	}
 	if s.Grant.Evidence != "" && s.Grant.Evidence != renderArtifact {
 		return s, errors.New("unknown CI evidence policy")
 	}

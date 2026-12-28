@@ -16,7 +16,9 @@ Run the Go commands in this guide from the repository root.
 
 Build with Go 1.22 or newer on Linux. Use an authenticated GitHub CLI,
 a file-based Codex login and a working Codex sandbox. After building,
-run the binary from any directory.
+run the binary from any directory. The examples pass a model explicitly.
+You can also [set user defaults](../README.md#set-model-defaults)
+and omit `--model`. Use `--effort` to override the reasoning effort.
 
 ```sh
 bin=$(mktemp -d)
