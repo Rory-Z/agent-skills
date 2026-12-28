@@ -4,14 +4,26 @@ Run a Review Session independently of development. For an authorized
 Fix Cycle, the harness uses a private checkout and a copy of the
 development session.
 
-## Try the local demo
+## Install
 
-Use Go 1.22 or newer and Git on Linux. Run these commands from the
-repository root.
+Use Go 1.22 or newer, Make and Git on Linux. From the repository root,
+install or update the CLI with the following command.
 
 ```sh
-go run ./harnesses/pr-loop demo
-go test ./harnesses/pr-loop/...
+make install
+```
+
+The default destination is `~/.local/bin/pr-loop`. Add `~/.local/bin`
+to your `PATH` or choose another directory with
+`make install GOBIN="$HOME/bin"`. Reinstall after changing the embedded
+review or fix rules. Installation leaves the standalone skills untouched.
+
+## Try the local demo
+
+Run the installed command from any directory.
+
+```sh
+pr-loop demo
 ```
 
 The demo creates a private temporary directory and prints its path. The
@@ -25,8 +37,11 @@ To exercise actual Codex CLI session creation, forking
 and resume against a loopback provider, run the optional integration demo.
 
 ```sh
-go run ./harnesses/pr-loop demo --codex
+pr-loop demo --codex
 ```
+
+For development, run `go run ./harnesses/pr-loop demo` and
+`go test ./harnesses/pr-loop/...` from the repository root.
 
 ## Review or update a GitHub PR
 
