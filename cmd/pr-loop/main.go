@@ -1,0 +1,129 @@
+package main
+
+import (
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/Rory-Z/agent-skills/internal/prloop"
+)
+
+const usage = `pr-loop review reads GitHub and prints a local report. It never publishes.
+
+  pr-loop review <PR-URL> --model <model> [--spec <repo-path>] [--merged] [--context]
+                 [--evidence kubernetes-rendered]
+  pr-loop run <PR-URL> --comment-only --model <model> --spec <repo-path>
+              [--evidence kubernetes-rendered] [--trusted-reviewer <login>] [--publish <plan-digest>]
+  pr-loop run <PR-URL> --from <session-id> --model <model> --spec <repo-path>
+              --allow <tracked-path> --check <command> [--evidence kubernetes-rendered]
+              [--trusted-reviewer <login>] [--publish <plan-digest>]
+    Preview by default. Repeat --allow or --trusted-reviewer for more entries.
+    --publish with --comment-only authorizes one Review Result and no fixes or pushes.
+    Without --comment-only, --publish can also push fixes to the approved branch.
+  pr-loop status [<PR-URL>] [--watch]  Read local progress without a GitHub login
+  pr-loop resume <PR-URL>             Reconcile and continue the approved run
+  pr-loop demo [--codex] [scenario]  Run a local PR with an optional offline Codex CLI
+  pr-loop experiment <model> <case> Use real Codex on local data (bug, pass, head-before-push)
+  pr-loop status <demo-dir>         Print the last saved snapshot
+  pr-loop resume <demo-dir>         Reconcile an interrupted demo comment or push
+
+Scenarios: happy, pass, head-before-commit, head-before-push,
+           review-before-commit, review-before-push, scope, crash-after-push,
+           crash-after-comment, timeout-after-comment,
+           native (requires --codex and a working workspace-write sandbox)
+`
+
+func main() {
+	args := os.Args[1:]
+	var err error
+	switch {
+	case len(args) == 0 || len(args) == 1 && (args[0] == "-h" || args[0] == "--help") ||
+		len(args) == 2 && args[1] == "--help":
+		fmt.Print(usage)
+		return
+	case args[0] == "review" && len(args) >= 2:
+		flags := flag.NewFlagSet("review", flag.ExitOnError)
+		model := flags.String("model", "", "Codex model for a read-only review")
+		var spec string
+		flags.Func("spec", "repository-relative file at the PR head", func(path string) error {
+			if path == "" {
+				return fmt.Errorf("empty spec path")
+			}
+			spec = path
+			return nil
+		})
+		merged := flags.Bool("merged", false, "review an already merged PR")
+		context := flags.Bool("context", false, "let the reviewer request up to four repository files at the PR head")
+		evidence := flags.String("evidence", "", "compare changed inline patches with the kubernetes-rendered CI artifact")
+		flags.Parse(args[2:])
+		if *model == "" || flags.NArg() != 0 {
+			fmt.Fprint(os.Stderr, usage)
+			os.Exit(2)
+		}
+		err = prloop.Review(args[1], *model, spec, *evidence, *merged, *context, os.Stdout)
+	case args[0] == "run" && len(args) >= 2:
+		opts := prloop.RunOptions{URL: args[1]}
+		flags := flag.NewFlagSet("run", flag.ExitOnError)
+		flags.BoolVar(&opts.CommentOnly, "comment-only", false, "publish at most one Review Result, without any fix or push")
+		flags.StringVar(&opts.From, "from", "", "development session UUID")
+		flags.StringVar(&opts.Model, "model", "", "Codex model")
+		flags.StringVar(&opts.Spec, "spec", "", "repository-relative Spec at the PR head")
+		flags.StringVar(&opts.Evidence, "evidence", "", "verify the kubernetes-rendered CI artifact at each PR head")
+		flags.StringVar(&opts.Check, "check", "", "operator-approved check in the sandbox")
+		flags.Func("allow", "tracked file permitted for fixes", func(s string) error { opts.Allow = append(opts.Allow, s); return nil })
+		flags.Func("trusted-reviewer", "additional trusted GitHub login", func(s string) error { opts.Trusted = append(opts.Trusted, s); return nil })
+		approval := flags.String("publish", "", "digest shown by preview")
+		flags.Parse(args[2:])
+		if flags.NArg() != 0 {
+			fmt.Fprint(os.Stderr, usage)
+			os.Exit(2)
+		}
+		err = prloop.Run(opts, *approval, os.Stdout)
+	case args[0] == "demo":
+		args = args[1:]
+		useCodex := len(args) > 0 && args[0] == "--codex"
+		if useCodex {
+			args = args[1:]
+		}
+		if len(args) > 1 {
+			fmt.Fprint(os.Stderr, usage)
+			os.Exit(2)
+		}
+		scenario := "happy"
+		if len(args) == 1 {
+			scenario = args[0]
+		}
+		err = prloop.Demo(scenario, useCodex, os.Stdout, func() { os.Exit(42) })
+	case args[0] == "experiment" && len(args) == 3:
+		err = prloop.Experiment(args[1], args[2], os.Stdout)
+	case args[0] == "status" && len(args) == 2 && !strings.HasPrefix(args[1], "https://") && !strings.HasPrefix(args[1], "-"):
+		var s prloop.State
+		s, err = prloop.Status(args[1])
+		if err == nil {
+			fmt.Println(s)
+		}
+	case args[0] == "status":
+		rest := args[1:]
+		watch := len(rest) > 0 && rest[len(rest)-1] == "--watch"
+		if watch {
+			rest = rest[:len(rest)-1]
+		}
+		if len(rest) > 1 {
+			fmt.Fprint(os.Stderr, usage)
+			os.Exit(2)
+		}
+		err = prloop.ShowStatus(strings.Join(rest, ""), watch, os.Stdout)
+	case args[0] == "resume" && len(args) == 2 && strings.HasPrefix(args[1], "https://"):
+		err = prloop.ResumePR(args[1], os.Stdout)
+	case args[0] == "resume" && len(args) == 2:
+		err = prloop.Resume(args[1], os.Stdout)
+	default:
+		fmt.Fprint(os.Stderr, usage)
+		os.Exit(2)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "pr-loop:", err)
+		os.Exit(1)
+	}
+}
