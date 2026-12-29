@@ -97,7 +97,10 @@ func pilotCLIWith(t *testing.T, l *pilotLab, tokensPerCall int) (*pilotLab, RunO
 			if strings.Contains(text, "2 +unknown") {
 				answer = `{"status":"blocked","rationale":"Cannot resolve the timeout.","findings":[],"reviewed":[],"requests":[],"checks":{}}`
 			} else if strings.Contains(text, `"nearby_paths":["`+defaults+`"]`) && !strings.Contains(text, `"`+defaults+`":"timeout: 30"`) {
-				answer = `{"status":"needs-context","rationale":"Check inherited settings.","findings":[],"reviewed":[],"requests":[{"path":"` + defaults + `","reason":"Verify the default."}],"checks":{}}`
+				answer = `{"status":"needs-context","rationale":"Check inherited settings.","findings":[],"reviewed":[],"requests":[{"path":"` + defaults + `","reason":"Verify the default."},{"path":"secret-mount.yaml","reason":"Check references."},{"path":"owners.txt","reason":"Check ownership."}],"checks":{}}`
+			} else if !fixed && strings.Contains(text, `"`+defaults+`":"timeout: 30"`) &&
+				!strings.Contains(text, `"unavailable":{"2":"sensitive filename","3":"unsupported extension"}`) {
+				t.Error("missing policy exclusions on review continuation")
 			}
 		} else if fix {
 			answer = "FIXED"
@@ -176,6 +179,9 @@ func TestPilotCLI(t *testing.T) {
 	}
 	if err := l.service.start(o, strings.TrimSpace(digest), &out); err != nil {
 		t.Fatal(err, out.String())
+	}
+	if !strings.Contains(out.String(), "supplied 1 of 3 files, skipped #2 (sensitive filename), #3 (unsupported extension)") || strings.Contains(out.String(), "secret-mount.yaml") {
+		t.Fatal("missing or unsafe exclusion notice", out.String())
 	}
 	s, err := savedRun(l.service.dir)
 	if err != nil || s.Phase != "done" || s.Review != "pass" || s.CI != "pending" || s.Tokens != fullPilotTokens || l.posts != 2 || l.pushes != 1 || s.Sessions.Reviews != 2 || s.Sessions.Fixes != 1 {

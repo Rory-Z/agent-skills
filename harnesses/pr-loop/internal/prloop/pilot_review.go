@@ -331,18 +331,21 @@ func (r *run) assess(head, diff string) (string, string, error) {
 		if err != nil {
 			return "", "", err
 		}
-		payload, _ := json.Marshal(more)
-		if len(payload) > remaining {
-			return "", "", errors.New("complete review exceeds 192 KiB")
+		followup, err := more.prompt(remaining)
+		if err != nil {
+			return "", "", err
 		}
-		maps.Copy(files, more)
+		if len(more.Unavailable) != 0 {
+			fmt.Fprintf(r.out, "Review context: supplied %d of %d files, skipped %s\n", len(more.Files), len(res.Requests), more.Unavailable)
+		}
+		maps.Copy(files, more.Files)
 		if err := r.checkpoint("reviewing"); err != nil {
 			return "", "", err
 		}
 		if err := r.checkTokens(); err != nil {
 			return "", "", err
 		}
-		res, err = ask(finishInstructions + string(payload))
+		res, err = ask(followup)
 		if err != nil {
 			return "", "", err
 		}

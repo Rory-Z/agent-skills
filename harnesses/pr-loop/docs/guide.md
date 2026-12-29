@@ -75,14 +75,23 @@ at the original head SHA on demand. It validates every
 path, mode and size before fetching the files. It accepts regular UTF-8
 source, configuration and Markdown files matching the
 [path filters](../internal/prloop/context.go). It checks each response
-against the tree entry. A missing file, a truncated tree, a failed check
-or another request ends the command with exit 1 and no report.
+against the tree entry.
+
+When a batch mixes eligible files with sensitive names or unsupported
+extensions, the harness skips the excluded paths before lookup. It sends
+the eligible files and the exclusion reasons to the reviewer. Missing
+essential evidence requires a `blocked` verdict. An entirely excluded
+batch, a duplicate or malformed request, a missing eligible file, a
+truncated tree, a failed integrity or budget check, or another request
+ends the command with exit 1 and no report.
 
 The harness resumes the same read-only session with just the new data.
 The reviewer can cite these files to support a finding. Each finding must
 still point to a changed line in the diff. The JSON report includes `context`
 (requested paths and reasons, or `null` for no requests) and `turns`
-(per-turn usage). `usage` sums both turns when the session resumes.
+(per-turn usage). If paths were excluded, `unavailable_context` maps
+their positions in `context` (starting at 1) to policy reasons.
+`usage` sums both turns when the session resumes.
 Cached input is part of total input. A second turn can incur additional
 usage for the original conversation.
 

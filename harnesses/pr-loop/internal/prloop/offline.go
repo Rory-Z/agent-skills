@@ -20,8 +20,9 @@ type prompt struct {
 }
 
 type reply struct {
-	Reviewed            []string         `json:"reviewed,omitempty"`
-	Context             []contextRequest `json:"context,omitempty"`
+	Reviewed            []string          `json:"reviewed,omitempty"`
+	Context             []contextRequest  `json:"context,omitempty"`
+	Unavailable         contextExclusions `json:"unavailable_context,omitempty"`
 	blockers            []string
 	History             []string
 	Head, Verdict, Body string

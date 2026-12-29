@@ -89,9 +89,9 @@ func TestReviewContextLimits(t *testing.T) {
 	extra := map[string]string{"a.go": "a", "b.go": "b", "c.go": strings.Repeat("z", maxContextBytes-2-len("timeout: 30"))}
 	read := func(ok bool, requests ...contextRequest) {
 		t.Helper()
-		files, err := src.supplement("spec.md", maxReviewBytes, extra, requests)
-		if (err == nil) != ok || ok && files[req.Path] != "timeout: 30" {
-			t.Fatal(files, err)
+		more, err := src.supplement("spec.md", maxReviewBytes, extra, requests)
+		if (err == nil) != ok || ok && more.Files[req.Path] != "timeout: 30" {
+			t.Fatal(more, err)
 		}
 	}
 	read(true, req)

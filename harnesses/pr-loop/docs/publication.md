@@ -270,6 +270,14 @@ follow-up requests. Neither reads the developer's working files. A new
 head starts a fresh lookup. Both plans apply the same
 [path, mode and size checks](../internal/prloop/context.go).
 
+For [mixed file requests](guide.md#review-a-github-pr-without-publishing),
+the terminal reports skipped request numbers and reasons. For example,
+`supplied 2 of 4 files, skipped #2 (sensitive filename), #3 (unsupported extension)`
+means only the first and fourth files were supplied. Excluded requests still
+count toward the four-request limit. If no eligible file remains, the run
+stops before another model turn. CI evidence and previously requested files
+at a new head still require their entire batch to pass validation.
+
 The model can receive up to 4 KiB of eligible file names from changed
 directories and their subdirectories. A root edit only adds names at the
 root. With a verified render for `overlays/<environment>/<component>`,

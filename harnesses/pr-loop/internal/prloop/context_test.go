@@ -3,6 +3,7 @@ package prloop
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -91,6 +92,7 @@ func TestNearbyPaths(t *testing.T) {
 }
 
 const requestCaller = `{"status":"needs-context","rationale":"Check input.","findings":[],"reviewed":[],"requests":[{"path":"cmd/caller.go","reason":"Can empty input reach page?"}]}`
+const mixedRequest = `{"status":"needs-context","rationale":"Check input.","findings":[],"reviewed":[],"requests":[{"path":"overlays/secret-mount.yaml","reason":"Check references."},{"path":"cmd/caller.go","reason":"Check caller."},{"path":"owners.txt","reason":"Check ownership."}]}`
 const callerVerdict = `{"status":"complete","rationale":"Checked.","reviewed":[2,4,5],"requests":[],"findings":[{"line":2,"basis":"caller","source":"page(nil)","trace":"No guard.","evidence":"Empty input fails."}]}`
 
 func TestContextReview(t *testing.T) {
@@ -105,6 +107,8 @@ func TestContextReview(t *testing.T) {
 		verdict       string
 	}{
 		{"caller", requestCaller, callerVerdict, 0, 2, 2, "changes-requested"},
+		{"mixed file policy", mixedRequest, callerVerdict, 0, 2, 2, "changes-requested"},
+		{"essential file withheld", mixedRequest, `{"status":"blocked","rationale":"Missing evidence.","reviewed":[],"requests":[],"findings":[]}`, 0, 2, 2, "blocked"},
 		{"no extra evidence", callerVerdict, "", 0, 1, 0, "pass"},
 		{"mixed verdict", strings.Replace(requestCaller, "needs-context", "complete", 1), "", 0, 1, 0, ""},
 		{"mixed coverage", strings.Replace(requestCaller, `"reviewed":[]`, `"reviewed":[1]`, 1), "", 0, 1, 0, ""},
@@ -153,12 +157,23 @@ func TestContextReview(t *testing.T) {
 				if turns != 2 || strings.Contains(prompt, "diff --git") || !strings.Contains(prompt, `"cmd/caller.go":"page(nil)"`) || !strings.Contains(prompt, p.Head.SHA) {
 					t.Fatal(prompt)
 				}
+				if tc.first == mixedRequest && (!strings.Contains(prompt, `"1":"sensitive filename"`) ||
+					!strings.Contains(prompt, `"3":"unsupported extension"`) || strings.Contains(prompt, "secret-mount.yaml")) {
+					t.Fatal("missing or unsafe exclusion notice", prompt)
+				}
 				return tc.second, nil
 			})
 			if (err != nil) != (tc.verdict == "") || a.Verdict != tc.verdict || turns != tc.turns || reads != tc.reads || err != nil && a.Body != "" {
 				t.Fatal(a, err, turns, reads)
 			}
-			if tc.verdict == "changes-requested" && (len(a.Context) != 1 || a.Context[0].Path != "cmd/caller.go" || !strings.Contains(a.Body, "new.go:7")) {
+			if tc.first == mixedRequest && (len(a.Context) != 3 || a.Context[1].Path != "cmd/caller.go" ||
+				!maps.Equal(a.Unavailable, contextExclusions{1: "sensitive filename", 3: "unsupported extension"})) {
+				t.Fatal(a.Context, a.Unavailable)
+			}
+			if tc.verdict == "changes-requested" && tc.first == requestCaller && (len(a.Context) != 1 || a.Context[0].Path != "cmd/caller.go") {
+				t.Fatal(a.Context)
+			}
+			if tc.verdict == "changes-requested" && !strings.Contains(a.Body, "new.go:7") {
 				t.Fatal(a)
 			}
 			if tc.verdict == "pass" && !strings.Contains(a.Body, "unverified citation") {
@@ -180,6 +195,40 @@ func TestInvalidContextRequests(t *testing.T) {
 		if _, err := never.contextFiles("spec.md", 1024, []contextRequest{{path, "why"}}); err == nil {
 			t.Fatal(path)
 		}
+	}
+}
+
+func TestContextPolicyBeforeRead(t *testing.T) {
+	source := reviewFiles{get: func(string, string) (string, error) { t.Fatal("unexpected tree or file read"); return "", nil }}
+	valid := contextRequest{"caller.go", "Check caller."}
+	secret := contextRequest{"overlays/secret-mount.yaml", "Check reference."}
+	text := contextRequest{"owners.txt", "Check ownership."}
+	_, err := source.supplement("", maxContextBytes, nil, []contextRequest{secret, text})
+	if err == nil || !strings.Contains(err.Error(), "#1 (sensitive filename), #2 (unsupported extension)") || strings.Contains(err.Error(), secret.Path) {
+		t.Fatal("expected a redacted policy error", err)
+	}
+	if _, err := source.contextFiles("", maxContextBytes, []contextRequest{valid, text}); err == nil {
+		t.Fatal("a required batch cannot omit files")
+	}
+	for _, requests := range [][]contextRequest{
+		{valid, secret, secret}, {valid, text, {"../a.txt", "Escape."}},
+		{valid, {"secret.yaml", ""}}, {valid, {"spec.txt", "Spec."}},
+		{valid, secret, text, {"a.go", "Check."}, {"b.go", "Check."}},
+	} {
+		if _, err := source.supplement("spec.txt", maxContextBytes, nil, requests); err == nil {
+			t.Fatal("accepted invalid batch", requests)
+		}
+	}
+}
+
+func TestSupplementBudget(t *testing.T) {
+	more := contextSupplement{Files: map[string]string{"a.go": "content"}, Unavailable: contextExclusions{2: "unsupported extension"}}
+	payload, _ := json.Marshal(more)
+	if _, err := more.prompt(len(payload)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := more.prompt(len(payload) - 1); err == nil {
+		t.Fatal("encoded exclusion notice exceeded the snapshot budget")
 	}
 }
 

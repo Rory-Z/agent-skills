@@ -101,15 +101,17 @@ func contextLeft(extra map[string]string) (int, int) {
 	return maxContextFiles - len(extra), left
 }
 
-func (source *reviewFiles) supplement(spec string, budget int, extra map[string]string, requests []contextRequest) (map[string]string, error) {
+func (source *reviewFiles) supplement(spec string, budget int, extra map[string]string, requests []contextRequest) (contextSupplement, error) {
 	count, left := contextLeft(extra)
 	if len(requests) > count {
-		return nil, errors.New("context file count exceeds review limit")
+		return contextSupplement{}, errors.New("context file count exceeds review limit")
 	}
 	for _, req := range requests {
 		if _, ok := extra[req.Path]; ok {
-			return nil, fmt.Errorf("context already supplied: %s", req.Path)
+			return contextSupplement{}, fmt.Errorf("context already supplied: %s", req.Path)
 		}
 	}
-	return source.contextFiles(spec, min(budget, left), requests)
+	unavailable := make(contextExclusions)
+	files, err := source.readContext(spec, min(budget, left), requests, unavailable)
+	return contextSupplement{Head: source.head, Files: files, Unavailable: unavailable}, err
 }

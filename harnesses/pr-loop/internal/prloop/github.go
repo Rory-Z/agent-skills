@@ -188,13 +188,13 @@ func (get getGitHub) review(target, spec string, merged bool, evidence *renderEv
 		*evidence = source.renderEvidence(p, lines, budget, nil)
 		return evidence.Summary, check()
 	}
-	sources.load = func(budget int, requests []contextRequest) (map[string]string, error) {
+	sources.load = func(budget int, requests []contextRequest) (contextSupplement, error) {
 		progress.show("Fetching requested files from GitHub")
-		files, err := source.contextFiles(spec, budget, requests)
+		more, err := source.supplement(spec, budget, nil, requests)
 		if err != nil {
-			return nil, err
+			return contextSupplement{}, err
 		}
-		return files, check()
+		return more, check()
 	}
 	report, err := p.reviewDiff(contract, diff, func(input string) (string, error) {
 		raw, err := ask(input)
@@ -208,7 +208,7 @@ func (get getGitHub) review(target, spec string, merged bool, evidence *renderEv
 }
 
 type reviewSources struct {
-	load   func(int, []contextRequest) (map[string]string, error)
+	load   func(int, []contextRequest) (contextSupplement, error)
 	verify func(map[int]changedLine, int) (json.RawMessage, error)
 }
 
@@ -257,22 +257,22 @@ func (p prInfo) reviewDiff(contract, diff string, ask func(string) (string, erro
 	if err != nil {
 		return reply{}, err
 	}
-	var files map[string]string
+	var more contextSupplement
 	var requested []contextRequest
 	if sources.load != nil && res.Status == "needs-context" {
 		if len(res.Findings) != 0 || len(res.Reviewed) != 0 {
 			return reply{}, errors.New("context request cannot include findings or coverage")
 		}
 		requested = res.Requests
-		files, err = sources.load(remaining, requested)
+		more, err = sources.load(remaining, requested)
 		if err != nil {
 			return reply{}, err
 		}
-		extra, err := json.Marshal(map[string]any{"head": p.Head.SHA, "files": files})
+		followup, err := more.prompt(remaining)
 		if err != nil {
 			return reply{}, err
 		}
-		res, err = turn(finishInstructions + string(extra))
+		res, err = turn(followup)
 		if err != nil {
 			return reply{}, err
 		}
@@ -289,15 +289,16 @@ func (p prInfo) reviewDiff(contract, diff string, ask func(string) (string, erro
 		item.Evidence = escape.Replace(strings.TrimSpace(item.Evidence))
 		item.Trace = escape.Replace(strings.TrimSpace(item.Trace))
 	}
-	a, err := res.render(diff, contract, files, func(n int) string { return lines[n].where })
+	a, err := res.render(diff, contract, more.Files, func(n int) string { return lines[n].where })
 	if err != nil {
 		return reply{}, err
 	}
 	a.Context = requested
+	a.Unavailable = more.Unavailable
 	if res.Status == "complete" {
 		a.Reviewed = coveredFiles(res.Reviewed, lines, p.Files)
 		if a.Reviewed == nil {
-			return reply{Context: requested, Verdict: "blocked", Body: "## Review blocker\n\nExpected one valid changed line per reviewed file."}, nil
+			return reply{Context: requested, Unavailable: more.Unavailable, Verdict: "blocked", Body: "## Review blocker\n\nExpected one valid changed line per reviewed file."}, nil
 		}
 	}
 	a.Body = strings.ReplaceAll(a.Body, "<!--", "&lt;!--")
@@ -379,6 +380,9 @@ func Review(target, model, effort, spec, evidence string, merged bool, out, term
 	}
 	if report != nil {
 		result["evidence"] = report
+	}
+	if len(a.Unavailable) != 0 {
+		result["unavailable_context"] = a.Unavailable
 	}
 	if err := json.NewEncoder(out).Encode(result); err != nil {
 		return err

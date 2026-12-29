@@ -82,7 +82,7 @@ else
   grep -q '2 +new'
   grep -q needs-context ../review.schema.json
   if test -f "$(dirname "$0")/request-file"; then
-    answer='{"status":"needs-context","requests":[{"path":"rule.md","reason":"Check scope"}],"reviewed":[],"rationale":"Missing scope.","findings":[]}'
+    answer='{"status":"needs-context","requests":[{"path":"rule.md","reason":"Check scope"},{"path":"owners.txt","reason":"Check ownership"}],"reviewed":[],"rationale":"Missing scope.","findings":[]}'
   fi
 fi
 cat >> "$usage" <<EVENTS
@@ -138,8 +138,9 @@ OUTPUT
 		t.Fatal("unexpected settings for initial and resumed review calls", string(calls), err)
 	}
 	var report struct {
-		Context  []struct{ Path string }
-		Evidence struct {
+		Context     []struct{ Path string }
+		Unavailable map[int]string `json:"unavailable_context"`
+		Evidence    struct {
 			Used   bool
 			Reason string
 		}
@@ -154,7 +155,8 @@ OUTPUT
 	}
 	if json.Unmarshal([]byte(out), &report) != nil || report.Evidence.Used || report.Evidence.Reason == "" ||
 		report.Usage.Model != "demo" || report.Usage.Effort != "high" ||
-		len(report.Context) != 1 || report.Context[0].Path != "rule.md" ||
+		len(report.Context) != 2 || report.Context[0].Path != "rule.md" ||
+		len(report.Unavailable) != 1 || report.Unavailable[2] != "unsupported extension" ||
 		len(report.Turns) != 2 || report.Usage.Calls != 2 || report.Usage.Input != 97 || report.Usage.Output != 16 || report.Usage.Cached != 40 {
 		t.Fatal(out)
 	}
