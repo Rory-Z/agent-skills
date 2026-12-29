@@ -22,9 +22,11 @@ Derive conclusions from the current evidence. Never read PR conversation comment
 
 ## Review the change
 
-Start from first principles. Who relies on this change? What outcome must they observe? Which guarantees must survive? Derive the simplest solution, including reuse or deletion, before judging the implementation. Share one read across all checks.
+Review as the code owner responsible for maintaining this code and diagnosing failures after merge. Start from first principles. Who relies on this change? What outcome must they observe? Which guarantees must survive? Derive the simplest solution, including reuse or deletion, before judging the implementation. Share one read across all checks.
 
-- **Spec** — Compare that contract with actual behavior. Cite the requirement behind each omission or scope violation. Encourage broad refactoring across files and callers when it simplifies the design or removes a root cause. Diff size alone is never a defect.
+Ask where the next change to this behavior would belong. Encourage broad refactoring when it clarifies which module owns a rule, removes duplication across callers or fixes a problem at its source. Point to the affected code and explain which future change or failure would be easier to handle. Diff size alone is never a defect.
+
+- **Spec** — Compare the required behavior with the implementation. Cite the requirement behind each omission or scope violation.
 - **Correctness, safety and security** — For each meaningful change, trace the strongest plausible counterexample through real callers and guards. Consider cancellation, partial success, retries and concurrency where relevant.
 - **Standards** — Cite applicable documented rules. Skip style checks enforced by tooling.
 - **Ponytail** — What would break if the PR omitted this code, dependency, test, document, fixture, script or generated file? Keep only assets with a lasting purpose in Git. Recommend removing or combining the rest. One-off notes, debugging aids and run outputs belong outside Git.
