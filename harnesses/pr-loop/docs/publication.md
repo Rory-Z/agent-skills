@@ -136,6 +136,11 @@ return `blocked` if required facts remain unavailable.
 
 ## Authorize one run
 
+In Codex, invoking [`$pr-loop`](../../../skills/pr-loop/SKILL.md) authorizes
+one full run. The skill checks the preview and supplies its digest to Rex
+without a second prompt. A preview-only request stops before launch.
+The instructions below cover direct CLI use.
+
 Both previews read GitHub metadata, the Spec and all top-level conversation
 comments. They create no checkout, session or run record. Preview does
 not check whether Codex will run or whether the token can write.

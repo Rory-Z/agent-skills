@@ -54,14 +54,18 @@ $pr-loop
 $pr-loop https://github.com/OWNER/REPO/pull/123
 ```
 
-Omit the URL when the current branch has one open PR. Review the Spec and
-test command. After you confirm, the harness runs in a separate Rex window.
-It can publish Review Results and push fixes across the repository, including
-file additions, moves and deletions outside the original diff. Follow progress
+Omit the URL when the current branch has one open PR. **Either form authorizes
+one run without a second prompt.** The skill verifies the plan and launches
+the harness in a separate Rex window. To inspect the plan without launching,
+ask for a preview only.
+
+The Fix Session inherits development history. The harness can publish Review
+Results and push fixes across the repository, including file additions, moves
+and deletions outside the original diff. Pushes can trigger CI. Follow progress
 with `pr-loop status <PR-URL> --watch`. By default the skill includes
 [`--notify-dev`](../harnesses/pr-loop/docs/publication.md#return-the-result-to-codex)
-in the preview. The summary goes back to this session and can start an
-additional model turn. Ask to omit it before approving if you prefer Rex alone.
+to return the summary to this session. This can start an additional model
+turn. Request Rex-only output when invoking the skill to skip this message.
 
 ## PR review and fixes
 

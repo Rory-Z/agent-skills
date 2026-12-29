@@ -84,7 +84,8 @@ For development, run `go run ./harnesses/pr-loop demo` and
 
 From a Codex development session in Rex, use the optional
 [`$pr-loop` skill](../../skills/README.md#launch-automatic-review-and-fixes-from-codex)
-to prepare the full plan and launch it after confirmation. The skill adds
+to authorize one full run. The skill verifies the plan and launches it
+without a second prompt. Ask for a preview only to skip execution. The skill adds
 [`--notify-dev`](docs/publication.md#return-the-result-to-codex) to queue
 the outcome in that session. A plain `pr-loop run` leaves this off.
 
@@ -95,8 +96,8 @@ share with the model. For a single Kustomize overlay,
 [`--evidence kubernetes-rendered`](docs/guide.md#compare-an-inline-patch-with-a-ci-render)
 can compare changed fields with a matching GitHub Actions artifact.
 
-The [publication pilot](docs/publication.md) previews each plan
-by default. **Adding `--publish` with the matching digest authorizes
+When invoked directly, [`pr-loop run`](docs/publication.md) previews each
+plan by default. **Adding `--publish` with the matching digest authorizes
 real GitHub writes.** With `run <PR-URL> --comment-only`, the harness
 can post one Review Result. It skips development history, fixes and
 pushes. The full plan also authorizes fixes across the repository and
