@@ -155,26 +155,99 @@ func TestCandidateTreeScope(t *testing.T) {
 	if err := r.mockFix(false); err != nil {
 		t.Fatal(err)
 	}
-	paths, err := r.candidate(s.head)
-	if err != nil || !slices.Equal(paths, []string{setting}) {
-		t.Fatal(err, paths)
-	}
-	mustGit(t, r.work(), "add", "--", setting)
-	tree := mustGit(t, r.work(), "write-tree")
-	if err := r.checkTree(s.head, tree); err != nil {
+	// The fix extracts a helper and moves an existing file outside the PR diff.
+	if err := os.Mkdir(filepath.Join(r.work(), "shared"), 0755); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Rename(filepath.Join(r.work(), "defaults.yaml"), filepath.Join(r.work(), "shared/defaults.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(r.work(), "shared/helper.go"), []byte("package shared\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	paths, err := r.candidate(s.head)
+	slices.Sort(paths)
+	if err != nil || !slices.Equal(paths, []string{"defaults.yaml", "shared/defaults.yaml", "shared/helper.go", setting}) {
+		t.Fatal(err, paths)
+	}
+	mustGit(t, r.work(), append([]string{"add", "--"}, paths...)...)
+	tree := mustGit(t, r.work(), "write-tree")
+	staged, err := r.checkTree(s.head, tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.guard(s, s.head, staged); err != nil {
+		t.Fatal(err)
+	}
+	// Re-review sees one move, one new file and one modified file.
+	diff := mustGit(t, r.work(), "diff", "--find-renames", s.base, tree)
+	_, lines, err := numberChanges(diff, prInfo{Files: 3, Additions: 2, Deletions: 1})
+	if err != nil || lines[1].path != "defaults.yaml" || lines[2].path != "shared/defaults.yaml" ||
+		coveredFiles([]int{2, 3, 5}, lines, 3) == nil || coveredFiles([]int{1, 2, 3}, lines, 3) != nil {
+		t.Fatal("cannot re-review the complete refactor", err, lines)
+	}
 	mustGit(t, r.work(), "update-index", "--chmod=+x", setting)
-	if r.checkTree(s.head, mustGit(t, r.work(), "write-tree")) == nil {
+	if _, err := r.checkTree(s.head, mustGit(t, r.work(), "write-tree")); err == nil {
 		t.Fatal("accepted file mode change")
 	}
 	mustGit(t, r.work(), "update-index", "--chmod=-x", setting)
-	if err := os.WriteFile(filepath.Join(r.work(), "other"), []byte("scope"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(r.work(), "shared/AGENTS.md"), []byte("scope"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	mustGit(t, r.work(), "add", "other")
-	if r.checkTree(s.head, mustGit(t, r.work(), "write-tree")) == nil {
-		t.Fatal("accepted extra path")
+	mustGit(t, r.work(), "add", "shared/AGENTS.md")
+	if _, err := r.checkTree(s.head, mustGit(t, r.work(), "write-tree")); err == nil {
+		t.Fatal("accepted changed repository instructions")
+	}
+}
+
+func TestProtectedFixPaths(t *testing.T) {
+	l := newPilotLab(t)
+	r, s := l.start()
+	for _, path := range []string{
+		"spec.md", "src/AGENTS.md", "CONTRIBUTING.md", "CONTEXT.md", "CONTEXT-MAP.md",
+		".github/workflows/test.yml", "src/.env", "Jenkinsfile", "config/secret-prod.yaml",
+		"config/server.json.vault", "id_rsa", "prod.key", "cert.PEM", "config.tfstate",
+	} {
+		file := filepath.Join(r.work(), path)
+		if err := os.MkdirAll(filepath.Dir(file), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte("changed\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.candidate(s.head); err == nil {
+			t.Error("accepted protected path", path)
+		}
+		mustGit(t, r.work(), "add", "--", path)
+		if _, err := r.checkTree(s.head, mustGit(t, r.work(), "write-tree")); err == nil {
+			t.Error("accepted protected path in staged tree", path)
+		}
+		mustGit(t, r.work(), "reset", "--hard", s.head)
+	}
+	if err := os.Rename(filepath.Join(r.work(), "spec.md"), filepath.Join(r.work(), "readme.md")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.candidate(s.head); err == nil {
+		t.Fatal("moved protected file")
+	}
+}
+
+func TestUnreviewableFixFiles(t *testing.T) {
+	l := newPilotLab(t)
+	r, s := l.start()
+	for _, content := range []string{"binary\x00data", "invalid\xfftext", "key=sk-" + strings.Repeat("x", 36)} {
+		if err := os.WriteFile(filepath.Join(r.work(), "new.txt"), []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+		mustGit(t, r.work(), "add", "--", "new.txt")
+		if _, err := r.checkTree(s.head, mustGit(t, r.work(), "write-tree")); err == nil {
+			t.Error("accepted a file the next review cannot read")
+		}
+	}
+	mustGit(t, r.work(), "update-index", "--add", "--cacheinfo", "160000,"+s.head+",nested")
+	mustGit(t, r.work(), "restore", "--staged", "new.txt")
+	if _, err := r.checkTree(s.head, mustGit(t, r.work(), "write-tree")); err == nil {
+		t.Fatal("accepted a submodule")
 	}
 }
 
@@ -193,18 +266,18 @@ func (w fixedWorker) runFix(s snapshot, _ string) error {
 	return w.mockFix(false)
 }
 
-func TestInvalidScopeStopsBeforeHandoff(t *testing.T) {
+func TestChangedRefsStopBeforeHandoff(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	l := newPilotLab(t)
 	o := pilotOptions()
-	o.Allow = []string{"missing.txt"}
+	l.pr.Head.SHA = testMerge // The API and the fetched Git branch disagree.
 	g, err := l.api.plan(o, l.service.rules)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var previous string
 	for range 2 {
-		if err := l.service.start(o, g.approval(), io.Discard); err == nil || !strings.Contains(err.Error(), "regular file") {
+		if err := l.service.start(o, g.approval(), io.Discard); err == nil || !strings.Contains(err.Error(), "different refs") {
 			t.Fatal(err)
 		}
 		s, err := savedRun(l.service.dir)

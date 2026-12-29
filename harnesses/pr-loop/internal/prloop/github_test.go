@@ -92,6 +92,15 @@ func TestGitHubDiff(t *testing.T) {
 			t.Fatal("accepted invalid diff", bad)
 		}
 	}
+	const move = "diff --git a/old b/new\nsimilarity index 100%\nrename from old\nrename to new\n"
+	for _, bad := range []string{
+		strings.Replace(move, "100%", "90%", 1), strings.Replace(move, "b/new", "b/other", 1),
+		strings.ReplaceAll(move, "new", "../new"), move + "Binary files differ\n",
+	} {
+		if _, _, err := numberChanges(bad, prInfo{Files: 1}); err == nil {
+			t.Fatal("accepted an invalid rename", bad)
+		}
+	}
 }
 
 func TestGitHubReviewCoverage(t *testing.T) {

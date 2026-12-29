@@ -20,7 +20,7 @@ const sampleSpec = "The timeout must be 30 seconds."
 const sampleThread = "11111111-2222-3333-4444-555555555555"
 
 func pilotOptions() RunOptions {
-	return RunOptions{URL: prURL, From: sampleThread, Model: "test-model", Spec: "spec.md", Allow: []string{setting}, Check: `test "$(cat timeout-seconds.txt)" = 30`}
+	return RunOptions{URL: prURL, From: sampleThread, Model: "test-model", Spec: "spec.md", Check: `test "$(cat timeout-seconds.txt)" = 30`}
 }
 
 type fakeGitHub struct {
@@ -136,13 +136,11 @@ func TestCommentOnlyPlan(t *testing.T) {
 	if err := p.start(fix, g.approval(), io.Discard); err == nil || !strings.Contains(err.Error(), "approval does not match") {
 		t.Fatal("a comment approval enabled a fix", err)
 	}
-	for _, field := range []string{"from", "allow", "check"} {
+	for _, field := range []string{"from", "check"} {
 		bad := o
 		switch field {
 		case "from":
 			bad.From = fix.From
-		case "allow":
-			bad.Allow = fix.Allow
 		case "check":
 			bad.Check = fix.Check
 		}

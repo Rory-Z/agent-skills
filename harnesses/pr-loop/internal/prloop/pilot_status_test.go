@@ -22,6 +22,9 @@ func TestPreviewAndLocalStatus(t *testing.T) {
 	if err := p.start(o, "", &out); err != nil {
 		t.Fatal(err)
 	}
+	if !strings.Contains(out.String(), "across the repository") || strings.Contains(out.String(), `"Allow"`) {
+		t.Fatal("preview must disclose repository-wide fixes", out.String())
+	}
 	_, digest, ok := strings.Cut(out.String(), "--publish ")
 	g, err := f.api.plan(o, p.rules)
 	if err != nil || !ok || strings.TrimSpace(digest) != g.approval() || f.posts != 0 {
@@ -104,12 +107,12 @@ func TestBlockedRunGuidance(t *testing.T) {
 	if err := ShowStatus(prURL, true, &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{s.Reason, s.Blockers, work, "#issuecomment-1", "pr-loop run " + prURL, "--effort low", "--allow " + setting} {
+	for _, want := range []string{s.Reason, s.Blockers, work, "#issuecomment-1", "pr-loop run " + prURL, "--effort low", "--check"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatal("missing", want, out.String())
 		}
 	}
-	if strings.Contains(out.String(), "--publish") || strings.Contains(out.String(), s.Approval) {
+	if strings.Contains(out.String(), "--publish") || strings.Contains(out.String(), s.Approval) || strings.Contains(out.String(), "--allow") {
 		t.Fatal("unexpected advice or authorization", out.String())
 	}
 	if err := ResumePR(prURL, io.Discard); err == nil || !strings.Contains(err.Error(), "pr-loop status "+prURL) {
@@ -145,7 +148,6 @@ func TestBlockedRunGuidance(t *testing.T) {
 func TestPreviewCommand(t *testing.T) {
 	o := pilotOptions()
 	o.Check = `grep -q 'timeout: 30' "$file" && echo $(printf changed)`
-	o.Allow = append(o.Allow, "second.go")
 	o.Trusted, o.Evidence, o.Effort = []string{"second"}, renderArtifact, "high"
 	g, err := testService(t).api.plan(o, "rules")
 	if err != nil {
@@ -154,9 +156,47 @@ func TestPreviewCommand(t *testing.T) {
 	// Capture the shell arguments without running pr-loop or the check.
 	got, err := exec.Command("/bin/sh", "-c", `set -- `+g.previewCommand()+`; printf '%s\n' "$@"`).Output()
 	want := []string{"pr-loop", "run", prURL, "--from", o.From, "--model", o.Model, "--effort", "high", "--spec", o.Spec,
-		"--allow", setting, "--allow", "second.go", "--check", o.Check, "--evidence", renderArtifact, "--trusted-reviewer", "second"}
+		"--check", o.Check, "--evidence", renderArtifact, "--trusted-reviewer", "second"}
 	if err != nil || !slices.Equal(strings.Split(strings.TrimSpace(string(got)), "\n"), want) {
 		t.Fatal(err, string(got))
+	}
+}
+
+func TestFileSpecificApprovalIsReadOnly(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	f := testService(t)
+	p := pilot{api: f.api, rules: "rules"}
+	o := pilotOptions()
+	g, err := f.api.plan(o, p.rules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.LegacyAllow = []byte(`["timeout-seconds.txt"]`)
+	s := State{Engine: "github", Run: "run-old", Grant: g, Approval: g.approval(), Phase: "blocked", Head: g.Head}
+	if err := p.start(o, s.Approval, io.Discard); err == nil || !strings.Contains(err.Error(), "approval does not match") {
+		t.Fatal("file-specific approval authorized broader changes", err)
+	}
+	dir, err := g.stateDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveJSON(dir, "state.json", s); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := ShowStatus(prURL, false, &out); err != nil || !strings.Contains(out.String(), "run-old") ||
+		strings.Contains(out.String(), "--allow") || !strings.Contains(out.String(), "repository-wide") {
+		t.Fatal(err, out.String())
+	}
+	s.Phase = "commit-pending"
+	if err := saveJSON(dir, "state.json", s); err != nil {
+		t.Fatal(err)
+	}
+	if err := ResumePR(prURL, io.Discard); err == nil || !strings.Contains(err.Error(), "original binary") {
+		t.Fatal("resumed a legacy write", err)
 	}
 }
 

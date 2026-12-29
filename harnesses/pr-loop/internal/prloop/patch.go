@@ -56,9 +56,24 @@ func numberChanges(diff string, p prInfo) (string, map[int]changedLine, error) {
 	added, deleted := 0, 0
 	for i, file := range files {
 		header, hunks, ok := strings.Cut(file, "\n@@ ")
+		if !ok {
+			// A pure rename has no hunk. Label both paths for repository
+			// instructions and citations, with a single file for coverage.
+			names, rename, found := strings.Cut(header, "\nsimilarity index 100%\nrename from ")
+			from, to, both := strings.Cut(rename, "\nrename to ")
+			if !found || !both || from == to || from == "." || to == "." || !fs.ValidPath(from) || !fs.ValidPath(to) ||
+				strings.ContainsAny(from+to, "\r\n\t") || strings.TrimPrefix(names, "diff --git ") != "a/"+from+" b/"+to {
+				return "", nil, incompletePatch
+			}
+			id := len(locations) + 1
+			locations[id] = changedLine{i, from, from + " (renamed to " + to + ")"}
+			locations[id+1] = changedLine{i, to, to + " (renamed from " + from + ")"}
+			fmt.Fprintf(&out, "diff --git a/%s b/%s\nsimilarity index 100%%\n%d rename from %s\n%d rename to %s\n", from, to, id, from, id+1, to)
+			continue
+		}
 		_, paths, found := strings.Cut(header, "\n--- ")
 		oldName, newName, both := strings.Cut(paths, "\n+++ ")
-		if !ok || !found || !both {
+		if !found || !both {
 			return "", nil, incompletePatch
 		}
 		oldPath, err := patchPath(oldName, "a/")

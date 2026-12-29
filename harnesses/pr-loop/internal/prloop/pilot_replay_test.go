@@ -36,7 +36,8 @@ func TestReplayPublicationModel(t *testing.T) {
 	_, injected, originalTree := input.seed(t, fault)
 	pr := input.PR
 	spec := mustGit(t, input.Repo, "rev-parse", pr.Head.SHA+":"+input.Spec)
-	if !regularBlob(mustGit(t, input.Repo, "ls-tree", pr.Head.SHA, "--", input.Spec)) {
+	entry := mustGit(t, input.Repo, "ls-tree", pr.Head.SHA, "--", input.Spec)
+	if !strings.HasPrefix(entry, "100644 blob ") && !strings.HasPrefix(entry, "100755 blob ") {
 		t.Fatal("expected a regular Spec")
 	}
 	reference, err := gitRaw(input.Repo, "show", pr.Head.SHA+":"+input.Path)
@@ -65,7 +66,7 @@ func TestReplayPublicationModel(t *testing.T) {
 	if err := r.prepareRuntime(); err != nil {
 		t.Fatal(err)
 	}
-	dev, answer, err := cli.exec("", []byte("Synthetic development handoff. Preserve the PR scope and unrelated files. Only edit files explicitly authorized in a later request. Never deploy, use Git, or run repository scripts. No tools now. Reply only READY."), "development")
+	dev, answer, err := cli.exec("", []byte("Synthetic development handoff. Preserve the PR scope and unrelated files. Make only necessary changes for confirmed blocking findings. Never deploy, use Git, or run repository scripts. No tools now. Reply only READY."), "development")
 	if err != nil || answer != "READY" {
 		t.Fatal("could not prepare development history", err)
 	}
@@ -100,7 +101,7 @@ func TestReplayPublicationModel(t *testing.T) {
 				json.NewEncoder(w).Encode(map[string]any{"type": "file", "path": input.Spec, "sha": spec, "encoding": "base64", "content": []byte(body), "size": len(body)})
 				return true
 			}
-			opts := RunOptions{URL: prURL, From: dev, Model: model, Spec: input.Spec, Allow: []string{input.Path}, Check: check}
+			opts := RunOptions{URL: prURL, From: dev, Model: model, Spec: input.Spec, Check: check}
 			g, err := l.api.plan(opts, rules)
 			if err != nil {
 				t.Fatal(err)

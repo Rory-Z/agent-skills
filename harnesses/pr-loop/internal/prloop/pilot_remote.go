@@ -94,20 +94,10 @@ func (r *run) checkout() error {
 	if err != nil || refs != g.Head+"\n"+id.Base {
 		return errors.New("Git fetched different refs than the approved PR")
 	}
-	for _, name := range g.Allow {
-		entry, err := git(r.dev(), "ls-tree", g.Head, "--", name)
-		if err != nil || !regularBlob(entry) {
-			return fmt.Errorf("expected an existing regular file for --allow %s", name)
-		}
-	}
 	if _, err = git(r.dev(), "worktree", "add", "--detach", r.work(), g.Head); err != nil {
 		return err
 	}
 	return r.checkWork(g.Head, "")
-}
-
-func regularBlob(entry string) bool {
-	return strings.HasPrefix(entry, "100644 blob ") || strings.HasPrefix(entry, "100755 blob ")
 }
 
 func (r *run) readRemote() (snapshot, []comment, error) {

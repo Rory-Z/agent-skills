@@ -6,25 +6,47 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
-// Only edits to explicitly authorized regular files can enter the index.
+func (g *grant) canFix(path string) bool {
+	if g.CommentOnly || g.LegacyAllow != nil || !validPath(path) || strings.EqualFold(path, g.Spec) {
+		return false
+	}
+	name := strings.ToLower(filepath.Base(path))
+	switch name {
+	case "agents.md", "claude.md", "contributing.md", "context.md", "context-map.md", "codeowners",
+		"jenkinsfile", "azure-pipelines.yml", "azure-pipelines.yaml", "bitbucket-pipelines.yml",
+		"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "kubeconfig":
+		return false
+	}
+	switch filepath.Ext(name) {
+	case ".vault", ".key", ".pem", ".p12", ".pfx", ".jks", ".keystore", ".env":
+		return false
+	}
+	return true
+}
+
 func (r *run) candidate(head string) ([]string, error) {
-	status, err := git(r.work(), "status", "--porcelain", "--untracked-files=all", "--ignored=matching")
+	status, err := r.workStatus()
 	if err != nil {
 		return nil, err
 	}
 	var paths []string
 	for _, row := range strings.Split(status, "\n") {
-		path, modified := strings.CutPrefix(row, " M ")
-		if !modified || !slices.Contains(r.state.Grant.Allow, path) {
-			return nil, errors.New("expected unstaged edits only to approved paths")
+		if len(row) < 4 || (row[:3] != " M " && row[:3] != " D " && row[:3] != "?? ") {
+			return nil, errors.New("expected only unstaged edits, deletions or new files")
 		}
-		info, err := os.Lstat(filepath.Join(r.work(), path))
-		if err != nil || !info.Mode().IsRegular() {
-			return nil, errors.New("expected a regular file")
+		path := row[3:]
+		if !r.state.Grant.canFix(path) {
+			return nil, errors.New("fix touches a protected or unsupported path")
+		}
+		if row[:3] != " D " {
+			info, err := os.Lstat(filepath.Join(r.work(), path))
+			if err != nil || !info.Mode().IsRegular() {
+				return nil, errors.New("expected a regular file")
+			}
 		}
 		paths = append(paths, path)
 	}
@@ -38,28 +60,48 @@ func (r *run) commitSubject() string {
 	return fmt.Sprintf("fix: address review findings for PR #%d", r.state.Grant.Target.Number)
 }
 
-// Match immutable tree entries, including modes. Reject additions,
-// deletions, renames, type changes and changes outside the grant.
-func (r *run) checkTree(parent, tree string) error {
+// Derive the expected index status from the immutable tree. A move must
+// pass both the deletion and addition checks, regardless of similarity.
+func (r *run) checkTree(parent, tree string) (string, error) {
 	if !commitID.MatchString(parent) || !commitID.MatchString(tree) {
-		return errors.New("invalid candidate tree")
+		return "", errors.New("invalid candidate tree")
 	}
-	raw, err := gitRaw(r.work(), "diff-tree", "-r", "--no-renames", "--no-commit-id", "--raw", "-z", parent, tree)
+	raw, err := gitRaw(r.work(), "diff-tree", "-r", "--no-renames", "--no-commit-id", "--raw", "-z",
+		"--patch", "--unified=0", "--no-color", "--no-ext-diff", "--no-textconv", parent, tree)
 	if err != nil {
-		return err
+		return "", err
 	}
-	fields := strings.Split(strings.TrimSuffix(raw, "\x00"), "\x00")
+	// Git separates the NUL-delimited records from the patch with an extra NUL.
+	records, patch, ok := strings.Cut(raw, "\x00\x00")
+	if !ok || !utf8.ValidString(patch) || strings.IndexByte(patch, 0) >= 0 || strings.Contains(patch, "\nBinary files ") {
+		return "", errors.New("expected a nonempty fix with reviewable UTF-8 text changes")
+	}
+	if apiKeyPattern.MatchString(patch) {
+		return "", errors.New("fix contains an apparent API key")
+	}
+	fields := strings.Split(records, "\x00")
 	if len(fields)%2 != 0 {
-		return errors.New("missing or invalid candidate changes")
+		return "", errors.New("missing or invalid candidate changes")
 	}
+	var staged []string
+	regular := func(mode string) bool { return mode == "100644" || mode == "100755" }
 	for i := 0; i < len(fields); i += 2 {
 		attr := strings.Fields(fields[i])
-		if len(attr) != 5 || attr[4] != "M" || attr[0] != ":"+attr[1] || attr[1] != "100644" && attr[1] != "100755" ||
-			!slices.Contains(r.state.Grant.Allow, fields[i+1]) {
-			return errors.New("commit changed scope or file mode")
+		path := fields[i+1]
+		if len(attr) != 5 || !r.state.Grant.canFix(path) {
+			return "", errors.New("invalid or protected commit path")
 		}
+		old, next, change := strings.TrimPrefix(attr[0], ":"), attr[1], attr[4]
+		switch {
+		case change == "M" && old == next && regular(next),
+			change == "A" && old == "000000" && regular(next),
+			change == "D" && regular(old) && next == "000000":
+		default:
+			return "", errors.New("fix must preserve file modes and change only regular files")
+		}
+		staged = append(staged, change+"  "+path)
 	}
-	return nil
+	return strings.Join(staged, "\n"), nil
 }
 
 // Test a separate checkout of the exact index. Test artifacts never
@@ -112,7 +154,8 @@ func (r *run) pilotFix(s snapshot, worker cycleWorker) error {
 	if err != nil {
 		return err
 	}
-	if err := r.checkTree(s.head, tree); err != nil {
+	staged, err := r.checkTree(s.head, tree)
+	if err != nil {
 		return err
 	}
 	if err := r.checkCandidate(tree); err != nil {
@@ -125,7 +168,7 @@ func (r *run) pilotFix(s snapshot, worker cycleWorker) error {
 	if err := r.inject("before-commit"); err != nil {
 		return err
 	}
-	if err := r.guard(s, s.head, "M  "+strings.Join(paths, "\nM  ")); err != nil {
+	if err := r.guard(s, s.head, staged); err != nil {
 		return err
 	}
 	if got, err := git(r.work(), "write-tree"); err != nil || got != tree {
@@ -153,5 +196,6 @@ func (r *run) verifyCommit(parent, head string) error {
 	if err != nil || got != r.state.CommitTree+"\n"+r.commitSubject()+"\n" {
 		return errors.New("fix commit does not match the recorded tree and message")
 	}
-	return r.checkTree(parent, r.state.CommitTree)
+	_, err = r.checkTree(parent, r.state.CommitTree)
+	return err
 }

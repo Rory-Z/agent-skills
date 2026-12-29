@@ -41,6 +41,14 @@ func TestCrashAfterComment(t *testing.T) {
 	checkCrash(t, false, "comment")
 }
 
+func TestOldFixCommandCannotWidenScope(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	out := cli(t, 2, "run", "https://github.com/demo/project/pull/7", "--model", "test", "--allow", "only.go")
+	if !strings.Contains(out, "flag provided but not defined: -allow") {
+		t.Fatal(out)
+	}
+}
+
 func checkCrash(t *testing.T, useCodex bool, operation string) {
 	root := t.TempDir()
 	t.Setenv("TMPDIR", root)

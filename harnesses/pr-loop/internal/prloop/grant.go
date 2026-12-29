@@ -15,7 +15,7 @@ import (
 // RunOptions are supplied by the operator, never by a PR or a model.
 type RunOptions struct {
 	URL, From, Model, Effort, Spec, Check, Evidence string
-	Allow, Trusted                                  []string
+	Trusted                                         []string
 	CommentOnly                                     bool
 }
 
@@ -25,11 +25,12 @@ type grant struct {
 	Trusted                             []account
 	Head, Spec, SpecDigest, RulesDigest string
 	From, Model, Check                  string
-	Allow                               []string
-	PriorID                             int
-	PriorAuthor, PriorDigest            string
-	CommentOnly                         bool   `json:",omitempty"`
-	Evidence                            string `json:",omitempty"`
+	// Preserve the original field and its position for old status digests only.
+	LegacyAllow              json.RawMessage `json:"Allow,omitempty"`
+	PriorID                  int
+	PriorAuthor, PriorDigest string
+	CommentOnly              bool   `json:",omitempty"`
+	Evidence                 string `json:",omitempty"`
 	// Older plans used low implicitly. Omit their missing field when checking the digest.
 	Effort string `json:",omitempty"`
 }
@@ -49,9 +50,6 @@ func (g grant) previewCommand() string {
 		args = append(args, "--from", g.From)
 	}
 	args = append(args, "--model", g.Model, "--effort", cmp.Or(g.Effort, DefaultEffort), "--spec", g.Spec)
-	for _, path := range g.Allow {
-		args = append(args, "--allow", path)
-	}
 	if !g.CommentOnly {
 		args = append(args, "--check", g.Check)
 	}
@@ -109,16 +107,11 @@ func (o RunOptions) validate() (pullTarget, error) {
 		return t, errors.New("expected --evidence kubernetes-rendered")
 	}
 	if o.CommentOnly {
-		if o.From != "" || o.Check != "" || len(o.Allow) != 0 {
-			return t, errors.New("--comment-only excludes --from, --allow and --check")
+		if o.From != "" || o.Check != "" {
+			return t, errors.New("--comment-only excludes --from and --check")
 		}
-	} else if !threadID.MatchString(o.From) || strings.TrimSpace(o.Check) == "" || strings.IndexFunc(o.Check, unicode.IsControl) >= 0 || len(o.Allow) == 0 {
-		return t, errors.New("fixes require --from UUID, --allow PATH and --check COMMAND")
-	}
-	for i, path := range o.Allow {
-		if !validPath(path) || path == o.Spec || strings.HasSuffix(path, "AGENTS.md") || slices.Contains(o.Allow[:i], path) {
-			return t, errors.New("expected distinct, scoped source paths outside the spec and repository instructions")
-		}
+	} else if !threadID.MatchString(o.From) || strings.TrimSpace(o.Check) == "" || strings.IndexFunc(o.Check, unicode.IsControl) >= 0 {
+		return t, errors.New("fixes require --from UUID and --check COMMAND")
 	}
 	for _, login := range o.Trusted {
 		if !loginPattern.MatchString(login) {
@@ -175,7 +168,7 @@ func (a *githubAPI) plan(o RunOptions, rules string) (*grant, error) {
 	}
 	prior := effective(cs, p.Head.SHA, 0)
 	return &grant{Target: t, Identity: id, Trusted: users, Head: p.Head.SHA, Spec: o.Spec, SpecDigest: bodyDigest(spec), RulesDigest: rulesDigest(rules, o.Evidence, o.CommentOnly), Evidence: o.Evidence,
-		CommentOnly: o.CommentOnly, From: o.From, Model: o.Model, Effort: o.Effort, Check: o.Check, Allow: o.Allow, PriorID: prior.ID, PriorAuthor: prior.Author, PriorDigest: bodyDigest(prior.Body)}, nil
+		CommentOnly: o.CommentOnly, From: o.From, Model: o.Model, Effort: o.Effort, Check: o.Check, PriorID: prior.ID, PriorAuthor: prior.Author, PriorDigest: bodyDigest(prior.Body)}, nil
 }
 
 func (a *githubAPI) scan(t pullTarget, p pullDetails, users []account) ([]comment, error) {

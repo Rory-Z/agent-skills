@@ -40,7 +40,7 @@ Look for `"CommentOnly":true` and `Maximum 0 pushes`. The authorized
 run reads the diff and head-pinned files through the GitHub API. It
 starts an independent Review Session and can post one top-level comment.
 It requires no push permission, development history or Git checkout.
-It rejects `--from`, `--allow` and `--check`. A request for changes
+It rejects `--from` and `--check`. A request for changes
 ends the run without starting a Fix Session. A separate fix loop can
 act on a comment from a trusted publisher. Stop any such loop before
 a comment-only trial.
@@ -50,13 +50,15 @@ The GitHub tree must be complete. Both plans use the same
 
 ### Review and fix
 
-For the full plan, supply the exact development thread UUID, permitted
-files and a trusted check.
+For the full plan, supply the development thread UUID, the Spec and a
+trusted check. **A full plan authorizes fixes across the repository.**
+The Fix Session can extract a module, move or delete files and update
+callers and tests outside the original PR diff.
 
 ```sh
 dev=11111111-2222-3333-4444-555555555555
 set -- run "$url" --from "$dev" --model YOUR_MODEL \
-  --spec docs/requirements.md --allow timeout-seconds.txt \
+  --spec docs/requirements.md \
   --check 'test "$(cat timeout-seconds.txt)" = 30'
 "$bin" "$@"
 ```
@@ -67,11 +69,18 @@ set -- run "$url" --from "$dev" --model YOUR_MODEL \
   The preview checks this before issuing a digest. Git checks it again at
   checkout and before writes. If the branch moves, inspect the PR and
   preview again once the refs agree. The harness never rebases the PR.
-- Repeat `--allow` for each permitted file. Only edits to tracked regular
-  files are eligible. New files, renames, mode changes, deletions and
-  changes to the Spec or `AGENTS.md` are excluded. Paths use ASCII
-  letters, digits, underscores, slashes, dots and hyphens. Hidden paths
-  and sensitive names are excluded.
+- Only the current run's confirmed `changes-requested` result can start a
+  fix. The Fix Session must address the blocking findings with the smallest
+  necessary change. Advisories and a `blocked` verdict never authorize edits.
+- Fixes can add, edit, move or delete regular text files. Existing files
+  must retain their mode. The harness checks both paths of a move. It
+  rejects links, submodules, ignored files and changes to protected paths.
+  These include the Spec, repository instructions, hidden paths such as
+  `.github/workflows` and sensitive names such as `server.json.vault`.
+  [Fix paths](../internal/prloop/grant.go) use ASCII letters, digits,
+  underscores, slashes, dots and hyphens. The [tree checks](../internal/prloop/pilot_commit.go)
+  also reject binary patches, invalid UTF-8 and apparent `sk-` API keys.
+  These checks cannot detect all secrets inside files.
 - Supply a trusted `--check` command for the authorized change. It runs
   under `/bin/sh -ec` in an isolated checkout of the staged tree without
   Git metadata or network access. The timeout is one minute. Use a
@@ -141,7 +150,7 @@ Verify the mode, PR, repository and account IDs, refs, base, head, Spec,
 model and prior result. The account must be able to read the repository
 and checks, and create a top-level comment. The pilot reads the github.com
 token through `gh auth token`. Use the narrowest credential for the trial.
-For fixes, also check the development session, command, allowed paths,
+For fixes, also check the development session, command, repository-wide scope,
 Git destination and branch permissions. The full plan uses the same
 token for Git over HTTPS. Avoid targets that require local Git hooks,
 signed commits or a different Git identity.
@@ -168,6 +177,9 @@ authorize a run.
 Preview the plan again after a change to the review instructions. Both
 modes bind those instructions to the authorization digest. Use the
 original binary to reconcile pending writes under the original rules.
+Status can still read earlier file-specific plans. To start a new run,
+preview the repository-wide plan and authorize its new digest. The CLI
+rejects the retired file-list option to avoid silently widening permission.
 
 The command runs in the foreground. To keep the development terminal
 available, launch the approved command once in a separate
@@ -321,10 +333,11 @@ For fixes, a private Git repository supplies one detached worktree. No
 user Git configuration, URL rewrites, credential helpers or checkout hooks are
 loaded. The pilot refuses local `.codex` configuration at the checkout
 root. It probes the native Codex sandbox before handoff and on recovery.
-The Fix Session can write in the worktree. The harness enforces the path
-allowlist and file modes when validating the candidate and commit. Review
-results and commit contents still depend on model judgment. Use trusted
-projects and inspect the outcome before merging.
+The Fix Session can write in the worktree. The harness checks paths before
+staging, validates the staged Git tree and checks the same tree again
+before pushing. A separate checkout of that tree runs the approved check.
+Deciding which files a fix needs still depends on model judgment. Use
+trusted projects and inspect the outcome before merging.
 
 A comment-only run allows one review and zero pushes. The full plan
 allows at most two validated pushes and one Review Result per completed
@@ -360,8 +373,8 @@ pr-loop status "$url"
    Set `work` to that path and run `git -C "$work" status --short` and
    `git -C "$work" diff HEAD`. An edit can still be untested. A new run
    starts from the current remote head and leaves these files behind.
-3. If the same problem persists, fix it manually or adjust the scope
-   and check. To try another run, inspect the printed `pr-loop run`
+3. If the same problem persists, address the blocker or improve the
+   check. To try another run, inspect the printed `pr-loop run`
    command. It previews the previous options against the current PR
    without publishing. Check the plan before adding `--publish` with
    the digest from that preview. A new run has its own limits.

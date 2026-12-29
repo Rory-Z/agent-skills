@@ -19,11 +19,11 @@ const usage = `pr-loop review reads GitHub and prints a local report. It never p
   pr-loop run <PR-URL> --comment-only [--model <model>] [--effort <level>] --spec <repo-path>
               [--evidence kubernetes-rendered] [--trusted-reviewer <login>] [--publish <plan-digest>]
   pr-loop run <PR-URL> --from <session-id> [--model <model>] [--effort <level>] --spec <repo-path>
-              --allow <tracked-path> --check <command> [--evidence kubernetes-rendered]
+              --check <command> [--evidence kubernetes-rendered]
               [--trusted-reviewer <login>] [--publish <plan-digest>]
-    Preview by default. Repeat --allow or --trusted-reviewer for more entries.
+    Preview by default. Repeat --trusted-reviewer to add reviewers.
     --publish with --comment-only authorizes one Review Result and no fixes or pushes.
-    Without --comment-only, --publish can also push fixes to the approved branch.
+    Without --comment-only, --publish can push fixes across the repository to the approved branch.
     review and run read model and effort from ~/.config/pr-loop/config.yaml (or $XDG_CONFIG_HOME/pr-loop/config.yaml).
     Flags override these settings. A model is required. Effort defaults to low. Resume uses the saved plan.
   pr-loop status [<PR-URL>] [--watch]  Read local progress without a GitHub login
@@ -83,7 +83,6 @@ func main() {
 		flags.StringVar(&opts.Spec, "spec", "", "repository-relative Spec at the PR head")
 		flags.StringVar(&opts.Evidence, "evidence", "", "verify the kubernetes-rendered CI artifact at each PR head")
 		flags.StringVar(&opts.Check, "check", "", "operator-approved check in the sandbox")
-		flags.Func("allow", "tracked file permitted for fixes", func(s string) error { opts.Allow = append(opts.Allow, s); return nil })
 		flags.Func("trusted-reviewer", "additional trusted GitHub login", func(s string) error { opts.Trusted = append(opts.Trusted, s); return nil })
 		approval := flags.String("publish", "", "digest shown by preview")
 		flags.Parse(args[2:])

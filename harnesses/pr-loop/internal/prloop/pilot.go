@@ -83,7 +83,7 @@ func (p *pilot) start(opts RunOptions, approval string, out io.Writer) error {
 		if g.CommentOnly {
 			fmt.Fprintln(out, "Preview only. Comment-only publication sends review data including nearby file names to Codex and posts at most one Review Result. No development history, fixes, commits or pushes.")
 		} else {
-			if _, err := fmt.Fprintln(out, "Preview only. A published run sends review data including nearby file names to Codex, posts top-level results and may commit and push scoped fixes. After a fix it can refresh previously requested files at the new head within the same context limits."); err != nil {
+			if _, err := fmt.Fprintln(out, "Preview only. The run shares review data and development history with Codex in separate sessions and posts Review Results. To fix blocking findings it may add, edit, move or delete regular files across the repository and push to the PR branch. Protected paths are excluded."); err != nil {
 				return err
 			}
 		}
@@ -333,6 +333,9 @@ func resumePR(dir, target string, open func() (*pilot, error), out io.Writer) er
 	default:
 		return fmt.Errorf("cannot resume phase %q. Inspect the run with pr-loop status %s", s.Phase, target)
 	}
+	if s.Grant.LegacyAllow != nil && !s.Grant.CommentOnly {
+		return errors.New("this run has file-specific approval. Use the original binary to reconcile it")
+	}
 	if !s.recoverable() {
 		return errors.New("invalid recovery evidence or exhausted budget")
 	}
@@ -428,6 +431,9 @@ func (s State) blockedHelp(work string, out io.Writer) {
 		return
 	}
 	fmt.Fprintln(out, "This run cannot resume. Check the findings before previewing a new run with fresh limits.")
+	if s.Grant.LegacyAllow != nil && !s.Grant.CommentOnly {
+		fmt.Fprintln(out, "A new plan requests repository-wide fixes. The previous file-specific approval does not carry over.")
+	}
 	fmt.Fprintln(out, s.Grant.previewCommand())
 }
 

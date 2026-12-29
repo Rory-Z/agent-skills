@@ -143,6 +143,11 @@ if read -r extra; then reject; fi
 	return err
 }
 
+func (f fixture) workStatus() (string, error) {
+	// Match diff-tree even when Git detects a move.
+	return git(f.work(), "status", "--porcelain", "--no-renames", "--untracked-files=all", "--ignored=matching")
+}
+
 func (f fixture) checkWork(head, wantStatus string) error {
 	branch, err := git(f.work(), "branch", "--show-current")
 	if err != nil {
@@ -163,7 +168,7 @@ func (f fixture) checkWork(head, wantStatus string) error {
 	if err != nil {
 		return err
 	}
-	status, err := git(f.work(), "status", "--porcelain", "--untracked-files=all", "--ignored=matching")
+	status, err := f.workStatus()
 	if err != nil {
 		return err
 	}

@@ -54,9 +54,10 @@ $pr-loop
 $pr-loop https://github.com/OWNER/REPO/pull/123
 ```
 
-Omit the URL when the current branch has one open PR. Review the proposed
-files and test command. After you confirm, the harness runs in a separate
-Rex window. It can publish Review Results and push fixes. Follow progress
+Omit the URL when the current branch has one open PR. Review the Spec and
+test command. After you confirm, the harness runs in a separate Rex window.
+It can publish Review Results and push fixes across the repository, including
+file additions, moves and deletions outside the original diff. Follow progress
 with `pr-loop status <PR-URL> --watch`.
 
 ## PR review and fixes

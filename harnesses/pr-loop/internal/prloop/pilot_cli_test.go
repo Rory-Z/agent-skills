@@ -234,7 +234,7 @@ func TestPilotBlockedAfterEdit(t *testing.T) {
 
 func evidencePilotCLI(t *testing.T, wait bool) (*pilotLab, RunOptions) {
 	l, o := pilotCLIWith(t, pilotLabWith(t, overlayFile, testOverlay+"      timeout: 10\n", testOverlay+"      timeout: 0\n"), 49)
-	o.Evidence, o.Allow, o.Check = renderArtifact, []string{overlayFile}, "grep -q 'timeout: 30' "+overlayFile
+	o.Evidence, o.Check = renderArtifact, "grep -q 'timeout: 30' "+overlayFile
 	var m evidenceFixture
 	var head string
 	l.intercept = func(w http.ResponseWriter, q *http.Request) bool {

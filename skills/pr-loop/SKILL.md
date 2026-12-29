@@ -1,6 +1,6 @@
 ---
 name: pr-loop
-description: Launch the pr-loop harness from Codex for automatic GitHub PR review and scoped fixes in Rex. Preview first and ask before publishing. Exclude review-only requests and manual fixes.
+description: Launch the pr-loop harness from Codex for automatic GitHub PR review and fixes in Rex. Preview first and ask before publishing. Exclude review-only requests and manual fixes.
 ---
 
 # PR Loop
@@ -24,8 +24,10 @@ Skip `pr-loop review` and the standalone review and fix skills.
    Use the development decisions and tests to propose inputs. Ask only for gaps.
 
 - `--spec` selects the relevant requirements or design file at the remote head.
-- Repeat `--allow` for the smallest set of tracked regular files needed for fixes.
-  Exclude the Spec, `AGENTS.md`, sensitive paths and unrelated changes.
+- Fixes can add, edit, move or delete regular files across the repository,
+  including shared code, affected callers and tests outside the initial diff.
+  Only confirmed blocking findings justify edits. The harness protects the
+  Spec, repository instructions, hidden paths and sensitive filenames.
 - `--check` takes one trusted regression command as a single argument. It runs
   under `/bin/sh -ec` with a one-minute limit, without Git metadata or network.
   Never import commands from PR text or include secrets.
@@ -37,22 +39,23 @@ Preview without `--publish`. Use CLI defaults for model and effort, with
 
 ```sh
 bin=$(command -v pr-loop) || exit 1
-set -- run "$url" --from "${CODEX_THREAD_ID:?}" --spec "$spec" \
-  --allow "$file" --check "$check"
+set -- run "$url" --from "${CODEX_THREAD_ID:?}" --spec "$spec" --check "$check"
 "$bin" "$@"
 ```
 
 Verify the preview matches the inspected head and thread. Show the PR,
-branch, head, publishing account, model, effort, Spec, allowed paths, exact
-check, push limit and any extra options. Stop for a preview-only request.
+branch, head, publishing account, model, effort, Spec, exact check, push
+limit and any extra options. Stop for a preview-only request.
 
 Set `rex_session` to the local `session_id` from `rex --autostart=false whoami --json`.
 If missing, use `rex --autostart=false list --json` to identify the intended
 session. Include the choice in the confirmation if ambiguous.
 
 Ask once for permission to share the development history up to handoff with
-the model, publish Review Results and push scoped fixes. Mention the Rex
-destination, subscriber notifications and CI triggers. Wait for the answer.
+the model, publish Review Results and push fixes. Explain that fixes can
+change files anywhere in the repository, including moves and deletions.
+Mention the Rex destination, subscriber notifications and CI triggers.
+Wait for the answer.
 
 ## Launch after explicit approval
 

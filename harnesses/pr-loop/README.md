@@ -97,8 +97,10 @@ The [publication pilot](docs/publication.md) previews each plan
 by default. **Adding `--publish` with the matching digest authorizes
 real GitHub writes.** With `run <PR-URL> --comment-only`, the harness
 can post one Review Result. It skips development history, fixes and
-pushes. The full plan also authorizes scoped fixes and pushes. Test
-that plan on a disposable PR you control.
+pushes. The full plan also authorizes fixes across the repository and
+pushes to the PR branch. Fixes can add, edit, move and delete regular
+files outside the original diff. Check the [protected paths](docs/publication.md#review-and-fix)
+and test the plan on a disposable PR you control.
 Both plans accept [`--evidence kubernetes-rendered`](docs/publication.md#use-ci-evidence).
 With this option, each confirmed push starts a fresh Review Session
 with a new CI lookup. In either mode, the full plan can

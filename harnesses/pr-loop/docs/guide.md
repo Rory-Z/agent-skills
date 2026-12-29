@@ -103,8 +103,9 @@ The harness compares metadata before and after downloading the diff,
 after each model turn and after any additional file reads.
 A changed base, head, branch, PR description or
 state invalidates the result. It checks file counts, additions, deletions
-and hunk lengths. It rejects missing text hunks (including binary and
-mode-only changes) and combined title, scope, diff, CI summary and additional files
+and hunk lengths. A pure rename has labels for its old and new paths.
+Either label covers that file. The harness rejects other missing text hunks
+(including binary and mode-only changes) and combined title, scope, diff, CI summary and additional files
 over 192 KiB.
 It never sends a partial review to the model.
 
