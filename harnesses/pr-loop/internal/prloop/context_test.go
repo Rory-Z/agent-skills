@@ -92,7 +92,11 @@ func TestNearbyPaths(t *testing.T) {
 }
 
 const requestCaller = `{"status":"needs-context","rationale":"Check input.","findings":[],"reviewed":[],"requests":[{"path":"cmd/caller.go","reason":"Can empty input reach page?"}]}`
-const mixedRequest = `{"status":"needs-context","rationale":"Check input.","findings":[],"reviewed":[],"requests":[{"path":"overlays/secret-mount.yaml","reason":"Check references."},{"path":"cmd/caller.go","reason":"Check caller."},{"path":"owners.txt","reason":"Check ownership."}]}`
+const mixedRequest = `{"status":"needs-context","rationale":"Check input.","findings":[],"reviewed":[],"requests":[
+	{"path":"overlays/secret-mount.yaml","reason":"Check references."},
+	{"path":"cmd/caller.go","reason":"Check caller."},
+	{"path":"owners.txt","reason":"Check ownership."},
+	{"path":"tests/large.sh","reason":"Check assertions."}]}`
 const callerVerdict = `{"status":"complete","rationale":"Checked.","reviewed":[2,4,5],"requests":[],"findings":[{"line":2,"basis":"caller","source":"page(nil)","trace":"No guard.","evidence":"Empty input fails."}]}`
 
 func TestContextReview(t *testing.T) {
@@ -137,7 +141,9 @@ func TestContextReview(t *testing.T) {
 					data, _ = json.Marshal(p)
 				case "repos/demo/project/git/trees/" + p.Head.SHA + "?recursive=1":
 					reads++
-					return `{"tree":[{"path":"cmd/caller.go","type":"blob","mode":"100644","sha":"` + sha + `","size":9}]}`, nil
+					return `{"tree":[
+						{"path":"cmd/caller.go","type":"blob","mode":"100644","sha":"` + sha + `","size":9},
+						{"path":"tests/large.sh","type":"blob","mode":"100755","sha":"` + strings.Repeat("a", 40) + `","size":65536}]}`, nil
 				case "repos/demo/project/contents/cmd/caller.go?ref=" + p.Head.SHA:
 					reads++
 					data, _ = json.Marshal(map[string]any{"path": "cmd/caller.go", "type": "file", "encoding": "base64", "content": []byte("page(nil)"), "size": 9, "sha": sha})
@@ -158,7 +164,8 @@ func TestContextReview(t *testing.T) {
 					t.Fatal(prompt)
 				}
 				if tc.first == mixedRequest && (!strings.Contains(prompt, `"1":"sensitive filename"`) ||
-					!strings.Contains(prompt, `"3":"unsupported extension"`) || strings.Contains(prompt, "secret-mount.yaml")) {
+					!strings.Contains(prompt, `"3":"unsupported extension"`) || strings.Contains(prompt, "secret-mount.yaml") ||
+					!strings.Contains(prompt, `"4":"requires 65536 bytes, 32759 available"`)) {
 					t.Fatal("missing or unsafe exclusion notice", prompt)
 				}
 				return tc.second, nil
@@ -166,8 +173,8 @@ func TestContextReview(t *testing.T) {
 			if (err != nil) != (tc.verdict == "") || a.Verdict != tc.verdict || turns != tc.turns || reads != tc.reads || err != nil && a.Body != "" {
 				t.Fatal(a, err, turns, reads)
 			}
-			if tc.first == mixedRequest && (len(a.Context) != 3 || a.Context[1].Path != "cmd/caller.go" ||
-				!maps.Equal(a.Unavailable, contextExclusions{1: "sensitive filename", 3: "unsupported extension"})) {
+			if tc.first == mixedRequest && (len(a.Context) != 4 || a.Context[1].Path != "cmd/caller.go" ||
+				!maps.Equal(a.Unavailable, contextExclusions{1: "sensitive filename", 3: "unsupported extension", 4: "requires 65536 bytes, 32759 available"})) {
 				t.Fatal(a.Context, a.Unavailable)
 			}
 			if tc.verdict == "changes-requested" && tc.first == requestCaller && (len(a.Context) != 1 || a.Context[0].Path != "cmd/caller.go") {
@@ -229,6 +236,58 @@ func TestSupplementBudget(t *testing.T) {
 	}
 	if _, err := more.prompt(len(payload) - 1); err == nil {
 		t.Fatal("encoded exclusion notice exceeded the snapshot budget")
+	}
+}
+
+func TestOptionalContextBudget(t *testing.T) {
+	// The Git tree and the request order disagree. Only the requested
+	// priority determines which files get the remaining bytes.
+	sha := strings.Repeat("b", 40)
+	source := reviewFiles{head: openPR().Head.SHA, root: "repos/demo/project", tree: contextTree{
+		{"a.sh", "100755", "blob", sha, 3},
+		{"b.sh", "100755", "blob", sha, maxContextBytes + 1},
+		{"c.sh", "100755", "blob", sha, 3},
+		{"d.sh", "100755", "blob", sha, 3},
+	}}
+	var reads []string
+	source.get = func(endpoint, media string) (string, error) {
+		name := strings.TrimSuffix(strings.TrimPrefix(endpoint, source.root+"/contents/"), "?ref="+source.head)
+		reads = append(reads, name)
+		return `{"path":"` + name + `","type":"file","size":3,"sha":"` + sha + `","encoding":"base64","content":"YWJj"}`, nil
+	}
+	requests := []contextRequest{{"c.sh", "first"}, {"b.sh", "oversized"}, {"d.sh", "second"}, {"a.sh", "last"}}
+	more, err := source.supplement("", 6, nil, requests)
+	if err != nil || !slices.Equal(reads, []string{"c.sh", "d.sh"}) ||
+		!maps.Equal(more.Files, map[string]string{"c.sh": "abc", "d.sh": "abc"}) ||
+		len(more.Unavailable) != 2 || more.Unavailable[2] == "" || more.Unavailable[4] == "" {
+		t.Fatal(err, reads, more.Unavailable)
+	}
+	reads = nil
+	if _, err := source.supplement("", maxReviewBytes, nil, requests[1:2]); err == nil ||
+		!strings.Contains(err.Error(), "32769") || !strings.Contains(err.Error(), "32768") || len(reads) != 0 {
+		t.Fatal("expected an actionable size error before any blob read", err, reads)
+	}
+	if _, err := source.contextFiles("", maxReviewBytes, requests); err == nil || len(reads) != 0 {
+		t.Fatal("accepted a partial required batch", err, reads)
+	}
+	source.tree[1].Mode = "120000"
+	if _, err := source.supplement("", maxReviewBytes, nil, requests); err == nil || len(reads) != 0 {
+		t.Fatal("treated an invalid file as a size exclusion", err, reads)
+	}
+}
+
+func TestDocumentBudgetsBeforeRead(t *testing.T) {
+	sha := strings.Repeat("b", 40)
+	source := reviewFiles{tree: contextTree{
+		{"spec.md", "100644", "blob", sha, 64<<10 + 1},
+		{"AGENTS.md", "100644", "blob", sha, 64 << 10},
+		{"CONTEXT.md", "100644", "blob", sha, 1},
+	}, get: func(string, string) (string, error) { t.Fatal("read before checking document budgets"); return "", nil }}
+	for _, want := range []string{"oversized Spec", "instructions exceed"} {
+		if _, _, err := source.documents(&grant{Spec: "spec.md"}, nil); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatal(want, err)
+		}
+		source.tree[0].Size = 1
 	}
 }
 

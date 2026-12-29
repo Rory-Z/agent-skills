@@ -77,20 +77,24 @@ source, configuration and Markdown files matching the
 [path filters](../internal/prloop/context.go). It checks each response
 against the tree entry.
 
-When a batch mixes eligible files with sensitive names or unsupported
-extensions, the harness skips the excluded paths before lookup. It sends
-the eligible files and the exclusion reasons to the reviewer. Missing
-essential evidence requires a `blocked` verdict. An entirely excluded
-batch, a duplicate or malformed request, a missing eligible file, a
-truncated tree, a failed integrity or budget check, or another request
-ends the command with exit 1 and no report.
+The harness excludes sensitive names and unsupported extensions before
+lookup. It checks file sizes in request order. If a file exceeds the
+remaining byte budget, the harness skips it without reading its contents
+and checks the next file. It sends only whole files and reports each
+exclusion to the reviewer. Missing essential evidence requires a `blocked`
+verdict.
+
+If no file fits, the command exits with code 1 and no report. The same
+applies to a duplicate or malformed request, a missing or invalid file,
+a truncated tree, a failed integrity check, an encoded snapshot over
+192 KiB or a second batch request.
 
 The harness resumes the same read-only session with just the new data.
 The reviewer can cite these files to support a finding. Each finding must
 still point to a changed line in the diff. The JSON report includes `context`
 (requested paths and reasons, or `null` for no requests) and `turns`
 (per-turn usage). If paths were excluded, `unavailable_context` maps
-their positions in `context` (starting at 1) to policy reasons.
+their positions in `context` (starting at 1) to the reason for each exclusion.
 `usage` sums both turns when the session resumes.
 Cached input is part of total input. A second turn can incur additional
 usage for the original conversation.

@@ -414,6 +414,8 @@ func (s State) blockedHelp(work string, out io.Writer) {
 		}
 	} else if s.CommentID == 0 {
 		fmt.Fprintln(out, "No confirmed review for this head.")
+	} else if s.CommentID == s.Grant.PriorID {
+		fmt.Fprintln(out, "The prior Review Result predates this run. This run has no confirmed result.")
 	} else {
 		fmt.Fprintln(out, "Inspect the linked Review Result.")
 	}

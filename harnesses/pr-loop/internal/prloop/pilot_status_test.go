@@ -122,10 +122,12 @@ func TestBlockedRunGuidance(t *testing.T) {
 	}
 	// A rejected publication still points at the result that preceded this run.
 	g.PriorID = s.CommentID
+	s.Review = "pass"
 	out.Reset()
 	s.blockedHelp(work, &out)
-	if strings.Contains(out.String(), s.Blockers) {
-		t.Fatal("unconfirmed findings attributed to the prior review")
+	if strings.Contains(out.String(), s.Blockers) || !strings.Contains(out.String(), "predates this run") ||
+		!strings.Contains(s.String(), "review=none  prior=pass (#1)") || !strings.Contains(s.String(), "#issuecomment-1") {
+		t.Fatal("prior review shown as the result of this run", s.String(), out.String())
 	}
 	r := run{state: s}
 	r.observed(snapshot{head: g.Identity.Base})

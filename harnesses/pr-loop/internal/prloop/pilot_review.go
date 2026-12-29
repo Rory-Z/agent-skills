@@ -186,26 +186,29 @@ func (source *reviewFiles) documents(g *grant, lines map[int]changedLine) (strin
 			entries[dir+"/AGENTS.md"] = contextEntry{}
 		}
 	}
-	if err := source.lookup(entries, 128<<10); err != nil {
+	if err := source.lookup(entries); err != nil {
 		return "", nil, err
 	}
-	if entries[g.Spec].SHA == "" || entries[g.Spec].Size > 64<<10 {
+	specEntry := entries[g.Spec]
+	if specEntry.SHA == "" || specEntry.Size > 64<<10 {
 		return "", nil, errors.New("missing or oversized Spec")
 	}
-	spec, err := source.read(entries[g.Spec])
-	if err != nil || bodyDigest(spec) != g.SpecDigest {
-		return "", nil, errors.New("Spec changed or unavailable")
-	}
 	delete(entries, g.Spec)
-	files := map[string]string{}
 	budget := 64 << 10
-	for name, entry := range entries {
-		if entry.SHA == "" {
-			continue
-		}
+	for _, entry := range entries {
 		budget -= entry.Size
 		if budget < 0 {
 			return "", nil, errors.New("repository instructions exceed review budget")
+		}
+	}
+	spec, err := source.read(specEntry)
+	if err != nil || bodyDigest(spec) != g.SpecDigest {
+		return "", nil, errors.New("Spec changed or unavailable")
+	}
+	files := map[string]string{}
+	for name, entry := range entries {
+		if entry.SHA == "" {
+			continue
 		}
 		files[name], err = source.read(entry)
 		if err != nil {

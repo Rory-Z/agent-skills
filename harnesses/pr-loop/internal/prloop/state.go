@@ -43,6 +43,9 @@ func (s State) String() string {
 	}
 	if s.CommentID != 0 {
 		review += fmt.Sprintf(" (#%d)", s.CommentID)
+		if s.Grant != nil && s.CommentID == s.Grant.PriorID {
+			review = "none  prior=" + review
+		}
 	}
 	line := fmt.Sprintf("%s  %s  head=%s  review=%s  CI=%s  saved=%s",
 		s.Run, s.Phase, s.Head, review, s.CI, s.Updated.Format(time.RFC3339))

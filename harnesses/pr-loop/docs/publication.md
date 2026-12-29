@@ -209,6 +209,7 @@ writer stops. An unfiltered watch continues until interrupted.
 | `writer=no-progress-for-5m` | The process exists. No checkpoint for five minutes. Inspect the current phase before intervening. |
 | `writer=stopped` | The recorded writer exited or the PID now belongs to another process. Check the phase before resuming. |
 | `writer=unknown` | The process record could not be verified. |
+| `review=none  prior=pass (#…)` | A Review Result for this head existed before the run. This run has no confirmed result yet. |
 | `waiting-ci` | A push was confirmed. Check `evidence=waiting until=…` for the deadline on the new head. |
 | `evidence=used` | The review selected the listed run, attempt and artifact. Check the separate CI snapshot for overall status. |
 | `evidence=skipped` | The reason in parentheses explains why the review proceeded without a comparison. |
@@ -272,9 +273,10 @@ head starts a fresh lookup. Both plans apply the same
 
 For [mixed file requests](guide.md#review-a-github-pr-without-publishing),
 the terminal reports skipped request numbers and reasons. For example,
-`supplied 2 of 4 files, skipped #2 (sensitive filename), #3 (unsupported extension)`
-means only the first and fourth files were supplied. Excluded requests still
-count toward the four-request limit. If no eligible file remains, the run
+`supplied 2 of 3 files, skipped #3 (requires 115969 bytes, 4222 available)`
+means the first two files fit. The harness checks files in request order
+and skips oversized files without reading or truncating them. Skipped
+requests count toward the four-request limit. If no eligible file remains, the run
 stops before another model turn. CI evidence and previously requested files
 at a new head still require their entire batch to pass validation.
 
