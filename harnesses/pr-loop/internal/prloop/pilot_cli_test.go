@@ -332,8 +332,10 @@ func TestPilotRecovery(t *testing.T) {
 			if err := os.Rename(filepath.Join(home, "sessions"), filepath.Join(home, "moved")); err != nil {
 				t.Fatal(err)
 			}
+			var resumeOut bytes.Buffer
 			resume := func() error {
-				return resumePR(p.dir, o.URL, func() (*pilot, error) { return p, nil }, io.Discard)
+				resumeOut.Reset()
+				return resumePR(p.dir, o.URL, func() (*pilot, error) { return p, nil }, &resumeOut)
 			}
 			pending := func() {
 				t.Helper()
@@ -399,7 +401,20 @@ func TestPilotRecovery(t *testing.T) {
 				}
 			case "after-push":
 				l.pr.Head.SHA = s.Head // The API still reports the pre-push head.
+				pages := l.pages
 				pending()
+				if l.pages != pages || strings.Count(resumeOut.String(), "Rechecking in ") != 3 {
+					t.Fatal("retried too often or scanned comments on the old head", resumeOut.String())
+				}
+				var status bytes.Buffer
+				if err := ShowStatus(o.URL, false, &status); err != nil {
+					t.Fatal(err)
+				}
+				for _, output := range []string{resumeOut.String(), status.String()} {
+					if !strings.Contains(output, "pr-loop resume "+o.URL) || strings.Contains(output, "--publish") {
+						t.Fatal("missing or unsafe recovery guidance", output)
+					}
+				}
 				l.pr.Head.SHA = s.Pending
 			}
 			if err := resume(); err != nil {

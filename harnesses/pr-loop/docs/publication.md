@@ -222,6 +222,7 @@ writer stops. An unfiltered watch continues until interrupted.
 | `writer=stopped` | The recorded writer exited or the PID now belongs to another process. Check the phase before resuming. |
 | `writer=unknown` | The process record could not be verified. |
 | `review=none  prior=pass (#…)` | A Review Result for this head existed before the run. This run has no confirmed result yet. |
+| `push-pending` | `unconfirmed` is the commit awaiting verification. `head` and `pushes` still show the last confirmed values. If the writer stopped, [check the remote commit before resuming](#recover-a-run). |
 | `waiting-ci` | A push was confirmed. Check `evidence=waiting until=…` for the deadline on the new head. |
 | `evidence=used` | The review selected the listed run, attempt and artifact. Check the separate CI snapshot for overall status. |
 | `evidence=skipped` | The reason in parentheses explains why the review proceeded without a comparison. |
@@ -422,10 +423,20 @@ the new head is eligible for evidence.
 | `waiting-ci` | Verify the new head, parent, previous Review Result and absence of a competing result. Keep the original deadline and token count. |
 | Other interruption or conflict | Stop for manual inspection. No model turn, commit, comment or push is replayed automatically. |
 
-A delayed API view, unavailable session copy or missing receipt can leave
-an operation pending. Restore access or wait for consistent evidence before
-another explicit resume. If a pending operation never appeared, there is
-no automatic retry. A confirmed refusal or conflict stops the run.
+During push confirmation, the Git ref, branch API and PR can show the
+parent and the pending commit at different times. If the target still
+matches and only those two commits appear, the harness retries the reads
+after delays of 1, 2 and 4 seconds. It never repeats the push. A different
+commit, changed authorization or failed request stops these retries.
+
+If `push-pending` remains after the writer stops, compare `unconfirmed`
+with the remote branch and PR head. Once both match, use the
+`pr-loop resume` command shown by `pr-loop status "$url"`. The harness
+verifies the commit and the Review Results before continuing.
+
+An unavailable session copy or missing receipt can also leave an operation
+pending. Restore access or wait for consistent evidence before another
+explicit resume. A confirmed refusal or conflict stops the run.
 Inspect the PR, remote refs and local commit before resolving an ambiguous
 operation. Never delete state just to retry a write.
 

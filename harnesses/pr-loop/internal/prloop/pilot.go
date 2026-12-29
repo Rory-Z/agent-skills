@@ -408,6 +408,14 @@ func (s State) writer() string {
 	}
 }
 
+func (s State) pushHelp(out io.Writer) {
+	if s.Phase != "push-pending" || s.Grant.LegacyAllow != nil || !s.recoverable() {
+		return
+	}
+	fmt.Fprintln(out, "Do not push again. Once the branch and PR show the pending commit, resume to verify it and continue the approved reviews and fixes.")
+	fmt.Fprintln(out, "pr-loop resume", s.Grant.Target.url())
+}
+
 func (s State) blockedHelp(work string, out io.Writer) {
 	// A pending or rejected publication can still point to the prior result.
 	if s.Blockers != "" && s.CommentID != 0 && s.CommentID != s.Grant.PriorID {
@@ -461,6 +469,9 @@ func ShowStatus(target string, watch bool, out io.Writer) error {
 			if s.Phase == "blocked" && target != "" {
 				s.blockedHelp(work, &buf)
 				continue
+			}
+			if stopped {
+				s.pushHelp(&buf)
 			}
 			if _, err := os.Lstat(work); err == nil {
 				fmt.Fprintln(&buf, "Work directory", work)

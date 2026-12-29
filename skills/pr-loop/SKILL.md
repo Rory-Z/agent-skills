@@ -15,7 +15,9 @@ Skip `pr-loop review` and the standalone review and fix skills.
    For a nonempty branch, use `gh pr list --state open --head "$branch" --json url,headRefName,isCrossRepository`.
    Ask for a URL unless exactly one open, same-repository PR matches the branch.
 2. Check `pr-loop status` for this URL. Note any previous run ID. If a writer is
-   active or a write is unconfirmed, report its status and stop.
+   active or a write is unconfirmed, report its status and stop. For a stopped
+   `push-pending` run, show the recovery command from status when available.
+   Explain that resume can continue approved reviews and fixes. Never repeat the push.
 3. Use `CODEX_THREAD_ID`. Never guess by recency. Require the original development
    thread and a single `sessions/*/*/*/rollout-*-<thread-id>.jsonl` under
    `${CODEX_HOME:-$HOME/.codex}`. Read only the latest `turn_context` model if needed.

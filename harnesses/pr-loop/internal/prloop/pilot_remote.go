@@ -101,6 +101,21 @@ func (r *run) checkout() error {
 }
 
 func (r *run) readRemote() (snapshot, []comment, error) {
+	return r.readRemoteAfter("")
+}
+
+var errParentVisible = errors.New("GitHub still reports the parent commit")
+
+func (s State) pushLag(err error) bool {
+	if err == errParentVisible {
+		return true
+	}
+	var m *headMismatch
+	return errors.As(err, &m) && m.id == s.Grant.Identity &&
+		(m.pr == s.Head && m.other == s.Pending || m.pr == s.Pending && m.other == s.Head)
+}
+
+func (r *run) readRemoteAfter(parent string) (snapshot, []comment, error) {
 	if r.pilot == nil {
 		return r.fixture.readRemote()
 	}
@@ -116,6 +131,14 @@ func (r *run) readRemote() (snapshot, []comment, error) {
 	}
 	if id != g.Identity {
 		return snapshot{}, nil, fmt.Errorf("%w: changed account, target, base or PR scope", errConflict)
+	}
+	// A PR catching up mid-scan would look like a concurrent review change.
+	// Only push confirmation supplies a parent. Pre-push guards still scan it.
+	if p.Head.SHA == parent {
+		if err := r.checkRemoteRefs(id, parent); err != nil {
+			return snapshot{}, nil, err
+		}
+		return snapshot{}, nil, errParentVisible
 	}
 	cs, err := a.scan(g.Target, p, g.Trusted)
 	if err != nil {
@@ -137,9 +160,18 @@ func (r *run) checkRemoteRefs(id targetIdentity, sha string) error {
 	}
 	heads := strings.Split(refs, "\n")
 	base := id.Base + "\trefs/heads/" + id.BaseRef
-	head := sha + "\trefs/heads/" + id.HeadRef
-	if len(heads) != 2 || !(heads[0] == base && heads[1] == head || heads[0] == head && heads[1] == base) {
+	if len(heads) != 2 {
 		return errors.New("Git and GitHub PR refs disagree")
+	}
+	if heads[1] == base {
+		heads[0], heads[1] = heads[1], heads[0]
+	}
+	head, ok := strings.CutSuffix(heads[1], "\trefs/heads/"+id.HeadRef)
+	if heads[0] != base || !ok || !commitID.MatchString(head) {
+		return errors.New("Git and GitHub PR refs disagree")
+	}
+	if head != sha {
+		return &headMismatch{id, sha, head, "Git ref"}
 	}
 	return nil
 }

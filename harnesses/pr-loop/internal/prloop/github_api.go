@@ -195,6 +195,17 @@ type targetIdentity struct {
 	Publisher                                     account
 }
 
+// Only confirmation of our own push can treat these two heads as transient.
+type headMismatch struct {
+	id        targetIdentity
+	pr, other string
+	source    string
+}
+
+func (m *headMismatch) Error() string {
+	return fmt.Sprintf("%s and PR head disagree (%s vs %s)", m.source, m.other, m.pr)
+}
+
 func (a *githubAPI) pull(t pullTarget) (pullDetails, error) {
 	var p pullDetails
 	if err := a.read(fmt.Sprintf("%s/pulls/%d", t.root(), t.Number), &p); err != nil {
@@ -259,11 +270,12 @@ func (a *githubAPI) identity(t pullTarget, p pullDetails, commentOnly bool) (tar
 	if !commentOnly && (branch.Protected == nil || *branch.Protected) {
 		return targetIdentity{}, fmt.Errorf("%w: protected or unknown head branch", errConflict)
 	}
-	if branch.Commit.SHA != p.Head.SHA {
-		return targetIdentity{}, errors.New("branch and PR head disagree")
-	}
 	scope, _ := json.Marshal([]string{p.Title, p.Body})
-	return targetIdentity{repo.ID, p.ID, p.Base.Ref, p.Base.SHA, p.Head.Ref, clone, bodyDigest(string(scope)), who}, nil
+	id := targetIdentity{repo.ID, p.ID, p.Base.Ref, p.Base.SHA, p.Head.Ref, clone, bodyDigest(string(scope)), who}
+	if branch.Commit.SHA != p.Head.SHA {
+		return targetIdentity{}, &headMismatch{id, p.Head.SHA, branch.Commit.SHA, "branch"}
+	}
+	return id, nil
 }
 
 type issueComment struct {

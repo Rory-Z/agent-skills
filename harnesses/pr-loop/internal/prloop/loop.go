@@ -52,6 +52,9 @@ func (r *run) checkpoint(phase string) error {
 	if r.pilot != nil && phase == "blocked" {
 		r.state.blockedHelp(r.work(), r.out)
 	}
+	if r.pilot != nil && r.state.WriterPID == 0 {
+		r.state.pushHelp(r.out)
+	}
 	if r.pilot != nil && r.out == os.Stdout && os.Getenv("REX_BLOCK") != "" && (previous != phase || r.state.WriterPID == 0) {
 		if info, err := os.Stdout.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
 			fmt.Fprint(r.out, r.state.rexStatus())
@@ -469,7 +472,13 @@ func (r *run) pushCommit(s snapshot) error {
 // push-pending on disk. Never infer success from the local branch alone.
 func (r *run) confirmPush() (snapshot, error) {
 	before := r.state
-	s, comments, err := r.readRemote()
+	s, comments, err := r.readRemoteAfter(before.Head)
+	for retry := 0; retry < 3 && r.pilot != nil && before.pushLag(err); retry++ {
+		delay := time.Second << retry
+		fmt.Fprintf(r.out, "Waiting for GitHub to show %s. Rechecking in %s without another push.\n", before.Pending, delay)
+		time.Sleep(delay)
+		s, comments, err = r.readRemoteAfter(before.Head)
+	}
 	if err != nil {
 		return s, confirmationError(err)
 	}

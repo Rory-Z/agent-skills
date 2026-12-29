@@ -2,6 +2,7 @@ package prloop
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -144,6 +145,42 @@ func TestRemotePublicationGuards(t *testing.T) {
 			}
 			if (err == nil) != (event == "lost reply") || l.posts != wantPosts || l.pushes != 0 || err == nil && got.result.ID != 1 {
 				t.Fatal(got, err, l.posts)
+			}
+		})
+	}
+}
+
+func TestPushConfirmationRejectsUnexpectedChanges(t *testing.T) {
+	for _, event := range []string{"third head", "base", "publisher", "protected", "unavailable"} {
+		t.Run(event, func(t *testing.T) {
+			l := newPilotLab(t)
+			r, s := l.start()
+			r.state.Pending = testMerge
+			branch := r.state.Pending
+			switch event {
+			case "third head":
+				branch = s.base
+			case "base":
+				l.pr.Base.SHA = s.head
+			case "publisher":
+				l.account = account{3, "other"}
+			}
+			reads := 0
+			l.intercept = func(w http.ResponseWriter, q *http.Request) bool {
+				if q.URL.Path != "/repos/demo/project/branches/topic" {
+					return false
+				}
+				reads++
+				if event == "unavailable" {
+					w.WriteHeader(http.StatusServiceUnavailable)
+				} else {
+					fmt.Fprintf(w, `{"name":"topic","protected":%t,"commit":{"sha":"%s"}}`, event == "protected", branch)
+				}
+				return true
+			}
+			if _, err := r.confirmPush(); err == nil || reads != 1 || r.state.Pending != testMerge ||
+				r.state.Head != s.head || r.state.Pushes != 0 || l.posts != 0 || l.pushes != 0 {
+				t.Fatal("unexpected retry or confirmation", err, reads, r.state)
 			}
 		})
 	}
