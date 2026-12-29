@@ -1,11 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Rory-Z/agent-skills/harnesses/pr-loop/internal/prloop"
 )
 
 func TestReadOnlyReview(t *testing.T) {
@@ -154,6 +157,19 @@ OUTPUT
 		len(report.Context) != 1 || report.Context[0].Path != "rule.md" ||
 		len(report.Turns) != 2 || report.Usage.Calls != 2 || report.Usage.Input != 97 || report.Usage.Output != 16 || report.Usage.Cached != 40 {
 		t.Fatal(out)
+	}
+	var stdout, terminal bytes.Buffer
+	if err := prloop.Review(url, "demo", "low", "", "", false, &stdout, &terminal); err != nil {
+		t.Fatal(err)
+	}
+	log := terminal.String()
+	if !json.Valid(stdout.Bytes()) || strings.Contains(log, "All covered") || strings.Contains(log, "rule.md") {
+		t.Fatal("report and progress must stay separate", log, stdout.String())
+	}
+	for _, want := range []string{"no comment", "head=bbbbbbbb", "turn 1", "Fetching requested files", "turn 2", "Rechecking", "[pass] 113 tokens", "No GitHub comment posted"} {
+		if !strings.Contains(log, want) {
+			t.Fatal("missing terminal progress", want, log)
+		}
 	}
 	if _, err := os.Stat(filepath.Join(dir, "git-called")); !os.IsNotExist(err) {
 		t.Fatal("Git invoked")

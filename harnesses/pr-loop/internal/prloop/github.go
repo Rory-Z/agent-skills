@@ -134,7 +134,7 @@ func (get getGitHub) textFile(root, head, name string, expected contextEntry) (s
 }
 
 // Recheck the snapshot across every download and model turn.
-func (get getGitHub) review(target, spec string, merged bool, evidence *renderEvidence, ask func(string) (string, error)) (prInfo, reply, error) {
+func (get getGitHub) review(target, spec string, merged bool, evidence *renderEvidence, progress reviewProgress, ask func(string) (string, error)) (prInfo, reply, error) {
 	match := githubPR.FindStringSubmatch(target)
 	if match == nil || !fs.ValidPath(match[1]) {
 		return prInfo{}, reply{}, errors.New("expected https://github.com/OWNER/REPO/pull/NUMBER")
@@ -145,6 +145,7 @@ func (get getGitHub) review(target, spec string, merged bool, evidence *renderEv
 	root := "repos/" + match[1]
 	endpoint := root + "/pulls/" + match[2]
 	read := func() (prInfo, error) { return get.metadata(endpoint, target, match[1], merged) }
+	progress.show("Reading GitHub PR #" + match[2] + " (local only, no comment)")
 	p, err := read()
 	if err != nil {
 		return p, reply{}, err
@@ -162,6 +163,7 @@ func (get getGitHub) review(target, spec string, merged bool, evidence *renderEv
 		}
 		return nil
 	}
+	progress.show(fmt.Sprintf("Fetching the diff (head=%.8s, files=%d)", p.Head.SHA, p.Files))
 	contract := p.Body
 	if spec != "" {
 		contract, err = get.textFile(root, p.Head.SHA, spec, contextEntry{})
@@ -182,10 +184,12 @@ func (get getGitHub) review(target, spec string, merged bool, evidence *renderEv
 		if evidence == nil {
 			return nil, check()
 		}
+		progress.show("Checking CI evidence")
 		*evidence = source.renderEvidence(p, lines, budget, nil)
 		return evidence.Summary, check()
 	}
 	sources.load = func(budget int, requests []contextRequest) (map[string]string, error) {
+		progress.show("Fetching requested files from GitHub")
 		files, err := source.contextFiles(spec, budget, requests)
 		if err != nil {
 			return nil, err
@@ -197,6 +201,7 @@ func (get getGitHub) review(target, spec string, merged bool, evidence *renderEv
 		if err != nil {
 			return "", err
 		}
+		progress.show("Rechecking the PR on GitHub")
 		return raw, check()
 	}, sources)
 	return p, report, err
@@ -300,7 +305,7 @@ func (p prInfo) reviewDiff(contract, diff string, ask func(string) (string, erro
 }
 
 // Review runs an isolated read-only session. No Git checkout, Fix Session or publication.
-func Review(target, model, effort, spec, evidence string, merged bool, out io.Writer) (err error) {
+func Review(target, model, effort, spec, evidence string, merged bool, out, terminal io.Writer) (err error) {
 	if err := validateModel(model, effort); err != nil {
 		return err
 	}
@@ -316,10 +321,12 @@ func Review(target, model, effort, spec, evidence string, merged bool, out io.Wr
 		return err
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
+	progress, stop := startReviewProgress(terminal, time.Second)
 	var cli codexCLI
 	var thread string
 	ask := func(input string) (string, error) {
 		if thread == "" {
+			progress.show("Preparing the Codex sandbox")
 			var err error
 			cli, err = openCLI(fixture(dir), false)
 			if err != nil {
@@ -341,12 +348,14 @@ func Review(target, model, effort, spec, evidence string, merged bool, out io.Wr
 				return "", fmt.Errorf("review sandbox check: %w", err)
 			}
 		}
+		progress.show(fmt.Sprintf("Waiting for Codex (turn %d, timeout %.0fs)", len(cli.live.turns)+1, codexTurnTimeout.Seconds()))
 		var raw string
 		var err error
 		thread, raw, err = cli.exec(thread, []byte(input), "review")
 		return raw, err
 	}
-	p, a, err := githubGET(dir).review(target, spec, merged, report, ask)
+	p, a, err := githubGET(dir).review(target, spec, merged, report, progress, ask)
+	stop()
 	usage := turnStats{Role: "review", Model: model, Effort: effort}
 	if cli.live != nil {
 		for _, turn := range cli.live.turns {
@@ -373,6 +382,9 @@ func Review(target, model, effort, spec, evidence string, merged bool, out io.Wr
 	}
 	if err := json.NewEncoder(out).Encode(result); err != nil {
 		return err
+	}
+	if terminal != nil {
+		fmt.Fprintf(terminal, "pr-loop [%s] %d tokens. Local report only. No GitHub comment posted.\n", a.Verdict, usage.Input+usage.Output)
 	}
 	if a.Verdict == "blocked" {
 		return errors.New("review blocked")

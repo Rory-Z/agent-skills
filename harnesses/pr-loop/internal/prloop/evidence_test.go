@@ -142,7 +142,7 @@ func TestCIEvidence(t *testing.T) {
 			valid := tc.name == "valid merge" || tc.name == "head checkout"
 			var e renderEvidence
 			turns := 0
-			_, a, err := getGitHub(m.get).review(prURL, "", false, &e, func(input string) (string, error) {
+			_, a, err := getGitHub(m.get).review(prURL, "", false, &e, nil, func(input string) (string, error) {
 				turns++
 				if strings.Contains(input, `"verification"`) != valid || strings.Contains(input, "private-") ||
 					strings.Contains(input, "ignore-all") || strings.Contains(input, e.Digest) && e.Digest != "" {
@@ -205,7 +205,7 @@ func TestCIEvidenceFreshness(t *testing.T) {
 				return m.get(endpoint, media)
 			})
 			called := false
-			_, a, err := get.review(prURL, "", false, &renderEvidence{}, func(string) (string, error) {
+			_, a, err := get.review(prURL, "", false, &renderEvidence{}, nil, func(string) (string, error) {
 				called = true
 				switch stage {
 				case "during review":
@@ -253,7 +253,7 @@ func TestEvidenceFallbackAndBudget(t *testing.T) {
 			m["pulls/7"] = string(pr)
 			var e renderEvidence
 			turns := 0
-			_, a, err := getGitHub(m.get).review(prURL, "", false, &e, func(input string) (string, error) {
+			_, a, err := getGitHub(m.get).review(prURL, "", false, &e, nil, func(input string) (string, error) {
 				turns++
 				if turns == 1 {
 					if strings.Contains(input, `"verification"`) != tc.used || !strings.Contains(input, "needs-context") {

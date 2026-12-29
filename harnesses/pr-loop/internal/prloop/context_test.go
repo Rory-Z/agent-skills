@@ -142,7 +142,7 @@ func TestContextReview(t *testing.T) {
 				}
 				return string(data), nil
 			})
-			_, a, err := get.review(prURL, "", false, nil, func(prompt string) (string, error) {
+			_, a, err := get.review(prURL, "", false, nil, nil, func(prompt string) (string, error) {
 				turns++
 				if turns == 1 {
 					if !strings.Contains(prompt, "needs-context") || strings.Contains(prompt, "page(nil)") {

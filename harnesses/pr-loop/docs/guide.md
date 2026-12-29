@@ -26,6 +26,27 @@ go build -o "$bin/pr-loop" ./harnesses/pr-loop
 "$bin/pr-loop" review https://github.com/OWNER/REPO/pull/123 --model gpt-6.3-astra
 ```
 
+This command produces a local report. It never posts a GitHub comment,
+even on a pass. To publish, start a [comment-only run](publication.md#review-and-comment-once).
+That command previews the plan first. Authorizing it starts a fresh review
+and uses model quota again.
+
+When stderr is a terminal, the current phase appears immediately.
+The timer refreshes in place once a second. It measures elapsed time
+since the review started. While waiting for Codex, it shows the turn
+number and the timeout for that turn. The timer cannot tell whether
+the model has made progress. Redirecting stderr to a file or pipe
+disables the progress display. Errors still go to stderr.
+
+Stdout contains only the JSON report. To save it and read the review
+without a second model call, use the following commands with `url` set
+to the PR URL.
+
+```sh
+"$bin/pr-loop" review "$url" --model gpt-6.3-astra > review.json
+jq -r .body review.json
+```
+
 The command accepts an open, same-repository PR on github.com. For an
 already merged PR, opt in explicitly. For example, to review PR #2 at
 its original GitHub head, run

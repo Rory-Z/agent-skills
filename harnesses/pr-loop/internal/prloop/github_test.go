@@ -1,13 +1,36 @@
 package prloop
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
+	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 const prURL = "https://github.com/demo/project/pull/7"
+
+func TestReviewProgressWhileWaiting(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	if err := r.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	progress, stop := startReviewProgress(w, 20*time.Millisecond)
+	progress.show("Waiting for Codex")
+	// A refresh must arrive without a phase change or a completed review.
+	line, err := bufio.NewReader(r).ReadString('\r')
+	stop()
+	if err != nil || !strings.HasSuffix(line, "Waiting for Codex\r") {
+		t.Fatal(line, err)
+	}
+}
 
 const contextDiff = `diff --git a/old.go b/new.go
 similarity index 71%
@@ -80,7 +103,7 @@ func TestGitHubReviewCoverage(t *testing.T) {
 		return string(data), nil
 	})
 	for _, labels := range []string{"null", "[]", "[2,4]", "[1,2,5]", "[2,4,4]", "[2,4,99]", "[1,2,4,5]", "[5,1,4]"} {
-		_, a, err := get.review(prURL, "", false, nil, func(string) (string, error) {
+		_, a, err := get.review(prURL, "", false, nil, nil, func(string) (string, error) {
 			return `{"status":"complete","reviewed":` + labels + `,"rationale":"All covered.","findings":[]}`, nil
 		})
 		if err != nil {
@@ -133,7 +156,7 @@ func TestGitHubSnapshot(t *testing.T) {
 				data, _ := json.Marshal(p)
 				return string(data), nil
 			})
-			_, a, err := get.review(prURL, "", false, nil, func(input string) (string, error) {
+			_, a, err := get.review(prURL, "", false, nil, nil, func(input string) (string, error) {
 				calls++
 				if !strings.Contains(input, "Return all items.") || !strings.Contains(input, "5 +Keep every result.") {
 					t.Fatal(input)
@@ -172,7 +195,7 @@ func TestGitHubSpec(t *testing.T) {
 		}
 		return "", errors.New("unexpected read")
 	})
-	_, a, err := get.review(prURL, "docs/a b.md", true, nil, func(input string) (string, error) {
+	_, a, err := get.review(prURL, "docs/a b.md", true, nil, nil, func(input string) (string, error) {
 		if strings.Contains(input, p.Body) || !strings.Contains(input, "Preserve order.") {
 			t.Fatal(input)
 		}
@@ -183,7 +206,7 @@ func TestGitHubSpec(t *testing.T) {
 	}
 	for _, args := range [][2]string{{prURL, "../secret"}, {prURL, "/etc/passwd"}, {prURL + "?head=other", ""}, {"https://github.com.evil.test/demo/project/pull/7", ""}} {
 		never := getGitHub(func(string, string) (string, error) { t.Fatal("unsafe input"); return "", nil })
-		if _, _, err := never.review(args[0], args[1], false, nil, nil); err == nil {
+		if _, _, err := never.review(args[0], args[1], false, nil, nil, nil); err == nil {
 			t.Fatal(args)
 		}
 	}

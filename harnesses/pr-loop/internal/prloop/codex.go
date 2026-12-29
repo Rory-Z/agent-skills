@@ -29,6 +29,7 @@ type codexCLI struct {
 }
 
 const DefaultEffort = "low"
+const codexTurnTimeout = 2 * time.Minute
 
 func validateModel(model, effort string) error {
 	if !modelName.MatchString(model) {
@@ -69,7 +70,7 @@ func (c codexCLI) exec(id string, prompt []byte, role string) (string, string, e
 	timeout := 20 * time.Second
 	effort := cmp.Or(c.effort, DefaultEffort)
 	if c.live != nil {
-		timeout = 2 * time.Minute
+		timeout = codexTurnTimeout
 		args = []string{"exec", "--json", "--ignore-user-config", "--ignore-rules", "-c", "approval_policy=\"never\"",
 			"-c", "default_permissions=\"trial\"", "-c", c.live.permissions(work, role == "fix")}
 		if !fork {

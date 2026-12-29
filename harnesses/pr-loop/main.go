@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -13,6 +14,7 @@ const usage = `pr-loop review reads GitHub and prints a local report. It never p
 
   pr-loop review <PR-URL> [--model <model>] [--effort <level>] [--spec <repo-path>] [--merged]
                  [--evidence kubernetes-rendered]
+    Terminal progress goes to stderr. The local JSON report goes to stdout.
     The reviewer can request up to four files (32 KiB total) from the reviewed commit in one batch.
   pr-loop run <PR-URL> --comment-only [--model <model>] [--effort <level>] --spec <repo-path>
               [--evidence kubernetes-rendered] [--trusted-reviewer <login>] [--publish <plan-digest>]
@@ -65,7 +67,11 @@ func main() {
 			fmt.Fprint(os.Stderr, usage)
 			os.Exit(2)
 		}
-		err = prloop.Review(args[1], model, effort, spec, *evidence, *merged, os.Stdout)
+		var progress io.Writer
+		if info, statErr := os.Stderr.Stat(); statErr == nil && info.Mode()&os.ModeCharDevice != 0 {
+			progress = os.Stderr
+		}
+		err = prloop.Review(args[1], model, effort, spec, *evidence, *merged, os.Stdout, progress)
 	case args[0] == "run" && len(args) >= 2:
 		opts := prloop.RunOptions{URL: args[1]}
 		flags := flag.NewFlagSet("run", flag.ExitOnError)
