@@ -82,6 +82,10 @@ For development, run `go run ./harnesses/pr-loop demo` and
 
 ## Review or update a GitHub PR
 
+From a Codex development session in Rex, use the optional
+[`$pr-loop` skill](../../skills/README.md#launch-automatic-review-and-fixes-from-codex)
+to prepare the full plan and launch it after confirmation.
+
 Use [`pr-loop review`](docs/guide.md#review-a-github-pr-without-publishing)
 for a read-only review and a local JSON report. It sends the PR diff,
 scope and any requested files to Codex. Review only repositories you can

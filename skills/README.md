@@ -6,6 +6,7 @@ skills/
 ├── emqx-pr/
 ├── optimize-github-ci/
 ├── pr-fix-loop/
+├── pr-loop/
 ├── pr-review-loop/
 ├── pr-review-once/
 └── weekly-report/
@@ -25,6 +26,7 @@ ln -s /path/to/agent-skills/skills/optimize-github-ci ~/.codex/skills/optimize-g
 ln -s /path/to/agent-skills/skills/pr-review-loop ~/.codex/skills/pr-review-loop
 ln -s /path/to/agent-skills/skills/pr-review-once ~/.codex/skills/pr-review-once
 ln -s /path/to/agent-skills/skills/pr-fix-loop ~/.codex/skills/pr-fix-loop
+ln -s /path/to/agent-skills/skills/pr-loop ~/.codex/skills/pr-loop
 ```
 
 Pi CLI also discovers skills from `~/.agents/skills`:
@@ -40,6 +42,22 @@ ln -s /path/to/agent-skills/skills/pr-fix-loop ~/.agents/skills/pr-fix-loop
 ```
 
 Add future skills under `skills/<skill-name>/`, then create the matching link.
+
+## Launch automatic review and fixes from Codex
+
+[Install the CLI](../harnesses/pr-loop/README.md#install) and link
+[`pr-loop`](pr-loop/SKILL.md) as shown above. In the original Codex
+development session, use either form.
+
+```text
+$pr-loop
+$pr-loop https://github.com/OWNER/REPO/pull/123
+```
+
+Omit the URL when the current branch has one open PR. Review the proposed
+files and test command. After you confirm, the harness runs in a separate
+Rex window. It can publish Review Results and push fixes. Follow progress
+with `pr-loop status <PR-URL> --watch`.
 
 ## PR review and fixes
 
