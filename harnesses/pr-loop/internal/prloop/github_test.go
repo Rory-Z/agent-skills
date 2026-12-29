@@ -80,7 +80,7 @@ func TestGitHubReviewCoverage(t *testing.T) {
 		return string(data), nil
 	})
 	for _, labels := range []string{"null", "[]", "[2,4]", "[1,2,5]", "[2,4,4]", "[2,4,99]", "[1,2,4,5]", "[5,1,4]"} {
-		_, a, err := get.review(prURL, "", false, false, nil, func(string) (string, error) {
+		_, a, err := get.review(prURL, "", false, nil, func(string) (string, error) {
 			return `{"status":"complete","reviewed":` + labels + `,"rationale":"All covered.","findings":[]}`, nil
 		})
 		if err != nil {
@@ -133,7 +133,7 @@ func TestGitHubSnapshot(t *testing.T) {
 				data, _ := json.Marshal(p)
 				return string(data), nil
 			})
-			_, a, err := get.review(prURL, "", false, false, nil, func(input string) (string, error) {
+			_, a, err := get.review(prURL, "", false, nil, func(input string) (string, error) {
 				calls++
 				if !strings.Contains(input, "Return all items.") || !strings.Contains(input, "5 +Keep every result.") {
 					t.Fatal(input)
@@ -172,7 +172,7 @@ func TestGitHubSpec(t *testing.T) {
 		}
 		return "", errors.New("unexpected read")
 	})
-	_, a, err := get.review(prURL, "docs/a b.md", true, false, nil, func(input string) (string, error) {
+	_, a, err := get.review(prURL, "docs/a b.md", true, nil, func(input string) (string, error) {
 		if strings.Contains(input, p.Body) || !strings.Contains(input, "Preserve order.") {
 			t.Fatal(input)
 		}
@@ -183,7 +183,7 @@ func TestGitHubSpec(t *testing.T) {
 	}
 	for _, args := range [][2]string{{prURL, "../secret"}, {prURL, "/etc/passwd"}, {prURL + "?head=other", ""}, {"https://github.com.evil.test/demo/project/pull/7", ""}} {
 		never := getGitHub(func(string, string) (string, error) { t.Fatal("unsafe input"); return "", nil })
-		if _, _, err := never.review(args[0], args[1], false, false, nil, nil); err == nil {
+		if _, _, err := never.review(args[0], args[1], false, nil, nil); err == nil {
 			t.Fatal(args)
 		}
 	}

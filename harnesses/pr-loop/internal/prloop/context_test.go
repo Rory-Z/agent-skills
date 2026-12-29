@@ -101,21 +101,19 @@ func TestContextReview(t *testing.T) {
 		name          string
 		first, second string
 		changeAt      int
-		enabled       bool
 		turns, reads  int
 		verdict       string
 	}{
-		{"caller", requestCaller, callerVerdict, 0, true, 2, 2, "changes-requested"},
-		{"no extra evidence", callerVerdict, "", 0, true, 1, 0, "pass"},
-		{"disabled", requestCaller, "", 0, false, 1, 0, ""},
-		{"mixed verdict", strings.Replace(requestCaller, "needs-context", "complete", 1), "", 0, true, 1, 0, ""},
-		{"mixed coverage", strings.Replace(requestCaller, `"reviewed":[]`, `"reviewed":[1]`, 1), "", 0, true, 1, 0, ""},
-		{"repeat", requestCaller, requestCaller, 0, true, 2, 2, ""},
-		{"moved before read", requestCaller, "", 3, true, 1, 0, ""},
-		{"moved during read", requestCaller, "", 4, true, 1, 2, ""},
-		{"moved during resume", requestCaller, callerVerdict, 5, true, 2, 2, ""},
-		{"bad label", requestCaller, strings.Replace(callerVerdict, `"line":2`, `"line":9`, 1), 0, true, 2, 2, ""},
-		{"lost coverage", requestCaller, strings.Replace(callerVerdict, "2,4,5", "2,4", 1), 0, true, 2, 2, "blocked"},
+		{"caller", requestCaller, callerVerdict, 0, 2, 2, "changes-requested"},
+		{"no extra evidence", callerVerdict, "", 0, 1, 0, "pass"},
+		{"mixed verdict", strings.Replace(requestCaller, "needs-context", "complete", 1), "", 0, 1, 0, ""},
+		{"mixed coverage", strings.Replace(requestCaller, `"reviewed":[]`, `"reviewed":[1]`, 1), "", 0, 1, 0, ""},
+		{"repeat", requestCaller, requestCaller, 0, 2, 2, ""},
+		{"moved before read", requestCaller, "", 3, 1, 0, ""},
+		{"moved during read", requestCaller, "", 4, 1, 2, ""},
+		{"moved during resume", requestCaller, callerVerdict, 5, 2, 2, ""},
+		{"bad label", requestCaller, strings.Replace(callerVerdict, `"line":2`, `"line":9`, 1), 0, 2, 2, ""},
+		{"lost coverage", requestCaller, strings.Replace(callerVerdict, "2,4,5", "2,4", 1), 0, 2, 2, "blocked"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := openPR()
@@ -144,10 +142,10 @@ func TestContextReview(t *testing.T) {
 				}
 				return string(data), nil
 			})
-			_, a, err := get.review(prURL, "", false, tc.enabled, nil, func(prompt string) (string, error) {
+			_, a, err := get.review(prURL, "", false, nil, func(prompt string) (string, error) {
 				turns++
 				if turns == 1 {
-					if strings.Contains(prompt, "needs-context") != tc.enabled || strings.Contains(prompt, "page(nil)") {
+					if !strings.Contains(prompt, "needs-context") || strings.Contains(prompt, "page(nil)") {
 						t.Fatal(prompt)
 					}
 					return tc.first, nil

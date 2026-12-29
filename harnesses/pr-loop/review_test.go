@@ -77,7 +77,8 @@ if test -f "$usage"; then
   total='{"input_tokens":97,"cached_input_tokens":40,"output_tokens":16}'
 else
   grep -q '2 +new'
-  if grep -q needs-context ../review.schema.json; then
+  grep -q needs-context ../review.schema.json
+  if test -f "$(dirname "$0")/request-file"; then
     answer='{"status":"needs-context","requests":[{"path":"rule.md","reason":"Check scope"}],"reviewed":[],"rationale":"Missing scope.","findings":[]}'
   fi
 fi
@@ -100,8 +101,9 @@ OUTPUT
 		t.Fatal(err)
 	}
 	cli(t, 2, "review", url)
+	cli(t, 2, "review", url, "--model", "demo", "--context")
 	out := cli(t, 0, "review", url, "--model", "demo")
-	if !json.Valid([]byte(out)) || !strings.Contains(out, `"verdict":"pass"`) || !strings.Contains(out, `"input_tokens":42`) || !strings.Contains(out, `"reviewed":["x:1"]`) || strings.Contains(out, `"evidence"`) {
+	if !json.Valid([]byte(out)) || !strings.Contains(out, `"verdict":"pass"`) || !strings.Contains(out, `"input_tokens":42`) || !strings.Contains(out, `"reviewed":["x:1"]`) || !strings.Contains(out, `"context":null`) || strings.Contains(out, `"evidence"`) {
 		t.Fatal(out)
 	}
 	t.Setenv("MOVE", "1")
@@ -124,7 +126,8 @@ OUTPUT
 		t.Fatal(string(data), err)
 	}
 	t.Setenv("MOVE", "")
-	out = cli(t, 0, "review", url, "--model", "demo", "--effort", "high", "--context", "--evidence", "kubernetes-rendered")
+	write("request-file", "")
+	out = cli(t, 0, "review", url, "--model", "demo", "--effort", "high", "--evidence", "kubernetes-rendered")
 	calls, err := os.ReadFile(filepath.Join(dir, "calls"))
 	if err != nil || strings.Count(string(calls), "--model demo --effort low ") != 1 ||
 		strings.Count(string(calls), "--model from-config --effort medium ") != 1 ||

@@ -42,19 +42,14 @@ to replace it with one repository file at the reviewed head. A missing
 or empty scope stops the review. The command skips issue links and comments.
 CI evidence requires an explicit opt-in.
 
-By default the reviewer sees no other files. To let it check a caller,
-configuration or repository rule that the diff leaves out, run
+Use this command only if you can share additional repository files with
+the model. Filename filters cannot detect secrets inside source or
+configuration files.
 
-```sh
-"$bin/pr-loop" review https://github.com/OWNER/REPO/pull/123 --model gpt-6.3-astra --context
-```
-
-Enable this only if the model may read additional files from that
-repository. The model chooses paths and gives a reason for each. Filename
-filters cannot detect secrets inside source or configuration files.
-
-With `--context`, the reviewer can finish immediately or request one batch
-of up to four files totaling at most 32 KiB. The harness reads the Git tree
+The reviewer can finish immediately. If the diff omits a caller,
+configuration or repository rule needed for a decision, the reviewer
+can request one batch of up to four files totaling at most 32 KiB.
+It chooses paths and gives a reason for each. The harness reads the Git tree
 at the original head SHA on demand. It validates every
 path, mode and size before fetching the files. It accepts regular UTF-8
 source, configuration and Markdown files matching the
@@ -64,7 +59,7 @@ or another request ends the command with exit 1 and no report.
 
 The harness resumes the same read-only session with just the new data.
 The reviewer can cite these files to support a finding. Each finding must
-still point to a changed line in the diff. The JSON report adds `context`
+still point to a changed line in the diff. The JSON report includes `context`
 (requested paths and reasons, or `null` for no requests) and `turns`
 (per-turn usage). `usage` sums both turns when the session resumes.
 Cached input is part of total input. A second turn can incur additional
@@ -103,7 +98,7 @@ It requires GitHub Actions read access and a `gh api` that supports
 
 ```sh
 "$bin/pr-loop" review https://github.com/OWNER/REPO/pull/123 \
-  --model gpt-6.3-astra --context --evidence kubernetes-rendered
+  --model gpt-6.3-astra --evidence kubernetes-rendered
 ```
 
 The first supported workflow is `.github/workflows/kustomize.yaml`.
@@ -142,8 +137,8 @@ and running Pods remain unverified. CI success cannot authorize a fix.
 
 If evidence is unavailable, expired, unsupported or inconsistent during
 collection, `evidence.reason` explains the omission. The normal diff review
-continues. Add `--context` separately to allow the usual single request
-for more files. Missing essential evidence can still yield `blocked`.
+continues with the same limit on file requests. Missing essential
+evidence can still yield `blocked`.
 Once the harness selects evidence, it rechecks the PR, run attempt and
 artifact before the model sees it and after every turn or supplement.
 A stale or failed recheck discards the report. For either `run` plan,

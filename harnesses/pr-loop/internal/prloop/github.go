@@ -134,7 +134,7 @@ func (get getGitHub) textFile(root, head, name string, expected contextEntry) (s
 }
 
 // Recheck the snapshot across every download and model turn.
-func (get getGitHub) review(target, spec string, merged, allowContext bool, evidence *renderEvidence, ask func(string) (string, error)) (prInfo, reply, error) {
+func (get getGitHub) review(target, spec string, merged bool, evidence *renderEvidence, ask func(string) (string, error)) (prInfo, reply, error) {
 	match := githubPR.FindStringSubmatch(target)
 	if match == nil || !fs.ValidPath(match[1]) {
 		return prInfo{}, reply{}, errors.New("expected https://github.com/OWNER/REPO/pull/NUMBER")
@@ -185,14 +185,12 @@ func (get getGitHub) review(target, spec string, merged, allowContext bool, evid
 		*evidence = source.renderEvidence(p, lines, budget, nil)
 		return evidence.Summary, check()
 	}
-	if allowContext {
-		sources.load = func(budget int, requests []contextRequest) (map[string]string, error) {
-			files, err := source.contextFiles(spec, budget, requests)
-			if err != nil {
-				return nil, err
-			}
-			return files, check()
+	sources.load = func(budget int, requests []contextRequest) (map[string]string, error) {
+		files, err := source.contextFiles(spec, budget, requests)
+		if err != nil {
+			return nil, err
 		}
+		return files, check()
 	}
 	report, err := p.reviewDiff(contract, diff, func(input string) (string, error) {
 		raw, err := ask(input)
@@ -302,7 +300,7 @@ func (p prInfo) reviewDiff(contract, diff string, ask func(string) (string, erro
 }
 
 // Review runs an isolated read-only session. No Git checkout, Fix Session or publication.
-func Review(target, model, effort, spec, evidence string, merged, allowContext bool, out io.Writer) (err error) {
+func Review(target, model, effort, spec, evidence string, merged bool, out io.Writer) (err error) {
 	if err := validateModel(model, effort); err != nil {
 		return err
 	}
@@ -336,11 +334,7 @@ func Review(target, model, effort, spec, evidence string, merged, allowContext b
 			if err := r.prepareRuntime(); err != nil {
 				return "", err
 			}
-			schema := githubReviewSchema
-			if allowContext {
-				schema = contextSchema
-			}
-			if err := os.WriteFile(filepath.Join(dir, "review.schema.json"), []byte(schema), 0600); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, "review.schema.json"), []byte(contextSchema), 0600); err != nil {
 				return "", err
 			}
 			if _, err := r.sandbox(filepath.Join(dir, "review"), false, "/bin/sh", "-ec", "test ! -w . && test ! -r ../review.schema.json"); err != nil {
@@ -352,7 +346,7 @@ func Review(target, model, effort, spec, evidence string, merged, allowContext b
 		thread, raw, err = cli.exec(thread, []byte(input), "review")
 		return raw, err
 	}
-	p, a, err := githubGET(dir).review(target, spec, merged, allowContext, report, ask)
+	p, a, err := githubGET(dir).review(target, spec, merged, report, ask)
 	usage := turnStats{Role: "review", Model: model, Effort: effort}
 	if cli.live != nil {
 		for _, turn := range cli.live.turns {
@@ -371,14 +365,11 @@ func Review(target, model, effort, spec, evidence string, merged, allowContext b
 	}
 	result := map[string]any{
 		"url": p.URL, "merged": p.Merged, "base_ref": p.Base.Ref, "base_sha": p.Base.SHA, "head_sha": p.Head.SHA,
-		"files": p.Files, "reviewed": a.Reviewed, "spec": spec, "verdict": a.Verdict, "body": a.Body, "usage": usage,
+		"files": p.Files, "reviewed": a.Reviewed, "spec": spec, "verdict": a.Verdict, "body": a.Body,
+		"context": a.Context, "turns": cli.live.turns, "usage": usage,
 	}
 	if report != nil {
 		result["evidence"] = report
-	}
-	if allowContext {
-		result["context"] = a.Context
-		result["turns"] = cli.live.turns
 	}
 	if err := json.NewEncoder(out).Encode(result); err != nil {
 		return err

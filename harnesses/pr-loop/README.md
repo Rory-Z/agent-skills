@@ -37,14 +37,15 @@ development session.
 
 ```sh
 url=https://github.com/OWNER/REPO/pull/123
-pr-loop review "$url" --context
-pr-loop review "$url" --context --effort high
+pr-loop review "$url"
+pr-loop review "$url" --effort high
 ```
 
-These commands use model quota and print a local report. The optional
-`--context` lets the model request one batch of up to four files
-(32 KiB total) from the reviewed commit. For example, it can check
-a caller outside the diff. Both `run` modes already support these requests.
+These commands use model quota and print a local report. If the diff
+leaves a question open, the reviewer can request one batch of up to
+four files (32 KiB total) from the reviewed commit. For example, it can
+check a caller outside the diff. Only a request adds a second model turn.
+Both `run` modes support the same requests.
 
 Only `model` and `effort` belong in this file. The harness ignores the
 Codex user configuration. A publication plan records both settings.
@@ -78,10 +79,10 @@ For development, run `go run ./harnesses/pr-loop demo` and
 ## Review or update a GitHub PR
 
 Use [`pr-loop review`](docs/guide.md#review-a-github-pr-without-publishing)
-for one read-only review of a GitHub PR. It sends the PR diff and scope to
-Codex, consumes model quota and prints a local JSON report. Add `--context`
-to let the reviewer request up to four files from the same commit in one
-batch. For a single Kustomize overlay, [`--evidence kubernetes-rendered`](docs/guide.md#compare-an-inline-patch-with-a-ci-render)
+for a read-only review and a local JSON report. It sends the PR diff,
+scope and any requested files to Codex. Review only repositories you can
+share with the model. For a single Kustomize overlay,
+[`--evidence kubernetes-rendered`](docs/guide.md#compare-an-inline-patch-with-a-ci-render)
 can compare changed fields with a matching GitHub Actions artifact.
 
 The [publication pilot](docs/publication.md) previews each plan

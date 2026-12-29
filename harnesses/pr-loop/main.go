@@ -11,8 +11,9 @@ import (
 
 const usage = `pr-loop review reads GitHub and prints a local report. It never publishes.
 
-  pr-loop review <PR-URL> [--model <model>] [--effort <level>] [--spec <repo-path>] [--merged] [--context]
+  pr-loop review <PR-URL> [--model <model>] [--effort <level>] [--spec <repo-path>] [--merged]
                  [--evidence kubernetes-rendered]
+    The reviewer can request up to four files (32 KiB total) from the reviewed commit in one batch.
   pr-loop run <PR-URL> --comment-only [--model <model>] [--effort <level>] --spec <repo-path>
               [--evidence kubernetes-rendered] [--trusted-reviewer <login>] [--publish <plan-digest>]
   pr-loop run <PR-URL> --from <session-id> [--model <model>] [--effort <level>] --spec <repo-path>
@@ -58,14 +59,13 @@ func main() {
 			return nil
 		})
 		merged := flags.Bool("merged", false, "review an already merged PR")
-		context := flags.Bool("context", false, "let the reviewer request up to four repository files at the PR head")
 		evidence := flags.String("evidence", "", "compare changed inline patches with the kubernetes-rendered CI artifact")
 		flags.Parse(args[2:])
 		if model == "" || effort == "" || flags.NArg() != 0 {
 			fmt.Fprint(os.Stderr, usage)
 			os.Exit(2)
 		}
-		err = prloop.Review(args[1], model, effort, spec, *evidence, *merged, *context, os.Stdout)
+		err = prloop.Review(args[1], model, effort, spec, *evidence, *merged, os.Stdout)
 	case args[0] == "run" && len(args) >= 2:
 		opts := prloop.RunOptions{URL: args[1]}
 		flags := flag.NewFlagSet("run", flag.ExitOnError)
