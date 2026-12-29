@@ -42,7 +42,7 @@ func TestExperimentBudgets(t *testing.T) {
 			if err := f.initPage(false); err != nil {
 				t.Fatal(err)
 			}
-			initial := int64(tokenThreshold - tc.remaining)
+			initial := int64(experimentTokenThreshold - tc.remaining)
 			live := &experiment{experimentCase: pagination, turns: []turnStats{{Role: "development", tokenUsage: tokenUsage{initial - 1, 10, 1}}}}
 			live.verify = func(*run, string, bool) error {
 				if tc.name == "before correction" {

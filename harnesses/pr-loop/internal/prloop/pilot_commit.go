@@ -128,9 +128,6 @@ func (r *run) pilotFix(s snapshot, worker cycleWorker) error {
 	if err := r.checkpoint("fixing"); err != nil {
 		return err
 	}
-	if err := r.checkTokens(); err != nil {
-		return err
-	}
 	if err := r.guard(s, s.head, ""); err != nil {
 		return err
 	}
@@ -138,9 +135,6 @@ func (r *run) pilotFix(s snapshot, worker cycleWorker) error {
 		return err
 	}
 	if err := r.checkpoint("validating"); err != nil {
-		return err
-	}
-	if err := r.checkTokens(); err != nil {
 		return err
 	}
 	paths, err := r.candidate(s.head)

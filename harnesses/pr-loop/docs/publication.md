@@ -167,16 +167,16 @@ digest=REPLACE_WITH_THE_REVIEWED_DIGEST
 "$bin" "$@" --publish "$digest"
 ```
 
-The digest binds the model, effort, mode, review rules, evidence option and limits, fix gates,
-check, session ID and budgets. It detects changes between preview and
+The digest binds the model, effort, mode, review rules, evidence option and limits,
+fix gates, check, session ID and push limit. It detects changes between preview and
 launch. Anyone who can read the plan can compute this digest. The caller
 controls authorization. A changed plan requires a new decision. A URL, a
 PR description, a model response and a session ID cannot independently
 authorize a run.
 
-Preview the plan again after a change to the review instructions. Both
-modes bind those instructions to the authorization digest. Use the
-original binary to reconcile pending writes under the original rules.
+Preview the plan again after a change to the review instructions or run
+limits. Plans from versions with a token limit require a new preview.
+Use the original binary to reconcile pending writes under the original rules.
 Status can still read earlier file-specific plans. To start a new run,
 preview the repository-wide plan and authorize its new digest. The CLI
 rejects the retired file-list option to avoid silently widening permission.
@@ -346,11 +346,17 @@ The limit bounds GitHub writes and the CI runs they can trigger.
 After the second push, a third review can pass. Another request for
 changes stops the run with `blocked` and preserves the worktree.
 
-The 300,000-token threshold counts the run's input (including cached input)
-and output, excluding prior development usage. A model turn can cross the
-threshold. The harness checks before starting another turn or committing
-a fix. Each Codex invocation has a two-minute timeout. The harness does
-not estimate unreported usage or guarantee lower cost.
+Both `run` modes report token usage without a token limit. Each Codex
+invocation has a two-minute timeout and can make several model calls.
+The timeout and push limit do not cap cost.
+
+`tokens` sums reported input and output across this run's calls. Each
+call counts the context it receives, including cached input. The Fix
+Session can receive a long development history on each call. Usage from
+before the handoff is excluded. For a breakdown, inspect `usage.json`
+in the run directory. Skip the `inherited` row and count
+`cached_input_tokens` as part of `input_tokens`. Recovery still checks
+the saved total against this record before continuing a full run.
 
 Follow [ADR 0004](../../../docs/adr/0004-isolate-pr-loop-fixes-in-a-detached-worktree.md)
 and [ADR 0005](../../../docs/adr/0005-separate-judgment-from-authorization.md).
@@ -358,9 +364,8 @@ and [ADR 0005](../../../docs/adr/0005-separate-judgment-from-authorization.md).
 ## When a run is blocked
 
 Check the phase first. A passing final review can end in `done` even
-when the push count reaches two or the last turn crosses the token
-threshold. A `blocked` run never retries automatically. `resume` cannot
-extend its budget.
+after two pushes. A `blocked` run never retries automatically. `resume`
+cannot restart it, including runs stopped by an older token limit.
 
 ```sh
 pr-loop status "$url"
@@ -377,7 +382,7 @@ pr-loop status "$url"
    check. To try another run, inspect the printed `pr-loop run`
    command. It previews the previous options against the current PR
    without publishing. Check the plan before adding `--publish` with
-   the digest from that preview. A new run has its own limits.
+   the digest from that preview. A new run starts with zero pushes.
 
 An outstanding write suppresses the preview command. Verify the remote
 result and keep the local state. See [recovery](#recover-a-run).
@@ -401,7 +406,7 @@ It makes no model call and cannot post again, start a fix or push.
 **For a full plan, resume can spend model quota and perform the remaining
 approved writes.** It requires the original plan, private session copies,
 usage record and worktree. It never replaces missing session history,
-resets a budget or resends a pending remote write.
+resets the push count or resends a pending remote write.
 
 The saved plan selects the evidence policy. Before using an earlier
 comparison for a new fix or push, the harness rebuilds it from pinned

@@ -60,13 +60,6 @@ func (r *run) checkpoint(phase string) error {
 	return nil
 }
 
-func (r *run) checkTokens() error {
-	if r.live != nil && r.state.Tokens >= tokenThreshold {
-		return fmt.Errorf("token budget exhausted (%d of %d)", r.state.Tokens, tokenThreshold)
-	}
-	return nil
-}
-
 func (r *run) observeRemote() (snapshot, error) {
 	s, _, err := r.readRemote()
 	if err != nil {
@@ -338,7 +331,7 @@ func (r *run) reviewAndPublish(s snapshot, worker cycleWorker) (snapshot, error)
 	if err := r.checkpoint(phase); err != nil {
 		return s, err
 	}
-	if err := r.checkTokens(); err != nil {
+	if err := r.checkExperimentTokens(); err != nil {
 		return s, err
 	}
 	diff, err := r.reviewDiff(s)
@@ -380,7 +373,7 @@ func (r *run) fixAndPush(s snapshot, worker cycleWorker) error {
 		if err := r.checkpoint(phase); err != nil {
 			return err
 		}
-		if err := r.checkTokens(); err != nil {
+		if err := r.checkExperimentTokens(); err != nil {
 			return err
 		}
 		if err := r.guard(s, s.head, status); err != nil {
@@ -423,7 +416,7 @@ func (r *run) fixAndPush(s snapshot, worker cycleWorker) error {
 		fmt.Fprintln(r.out, "validation:", feedback)
 	}
 	// Leave the edit uncommitted if we cannot start its re-review.
-	if err := r.checkTokens(); err != nil {
+	if err := r.checkExperimentTokens(); err != nil {
 		return err
 	}
 	if err := r.checkpoint("committing"); err != nil {

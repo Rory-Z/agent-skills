@@ -45,7 +45,8 @@ set -- run "$url" --from "${CODEX_THREAD_ID:?}" --spec "$spec" --check "$check"
 
 Verify the preview matches the inspected head and thread. Show the PR,
 branch, head, publishing account, model, effort, Spec, exact check, push
-limit and any extra options. Stop for a preview-only request.
+limit and any extra options. If the preview says `No token limit`, mention
+that the harness tracks usage without capping it. Stop for a preview-only request.
 
 Set `rex_session` to the local `session_id` from `rex --autostart=false whoami --json`.
 If missing, use `rex --autostart=false list --json` to identify the intended

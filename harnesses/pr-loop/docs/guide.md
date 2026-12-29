@@ -354,13 +354,15 @@ The harness reruns all checks after a correction.
 A second failure, a tool error, an unknown result or a failed guard stops
 the run. The harness keeps the worktree for inspection.
 
-At **300,000 tokens**, the harness starts no further model turns. The counter
+At **300,000 tokens**, the experiment starts no further model turns. The counter
 includes the synthetic handoff, all reviews, fixes and corrections. Each
 completed turn contributes input plus output. Cached input counts once.
 The CLI reports usage at the end of each turn, so a turn in progress can
 exceed this threshold. A completed review still applies. If a Fix turn
 reaches the threshold, the harness keeps its edit uncommitted because
-it cannot start another review. These limits apply only to the prototype.
+it cannot start another review. This threshold applies to `experiment`
+and its model replays. [`pr-loop run`](publication.md#fix-and-usage-limits)
+reports token usage without a token limit.
 
 ### Permissions and usage records
 

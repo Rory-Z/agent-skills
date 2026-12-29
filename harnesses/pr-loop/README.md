@@ -108,9 +108,10 @@ with a new CI lookup. In either mode, the full plan can
 while checking each file and the entire diff at the new commit.
 `pr-loop resume <PR-URL>` stays within the original authorization.
 `pr-loop status [<PR-URL>] [--watch]` reads local progress without a login.
-If a run stops at a [push or token limit](docs/publication.md#when-a-run-is-blocked),
+`run` reports token usage without a token limit. A full run can push at
+most twice. If a run is [blocked](docs/publication.md#when-a-run-is-blocked),
 use `pr-loop status <PR-URL>` to inspect the findings, retained worktree
-and command to preview a new run. `resume` cannot reset a limit.
+and command to preview a new run. `resume` cannot restart a blocked run.
 
 ## Experiments and replay
 

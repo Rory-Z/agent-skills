@@ -90,7 +90,7 @@ func (p *pilot) start(opts RunOptions, approval string, out io.Writer) error {
 		if err := json.NewEncoder(out).Encode(g); err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(out, "Maximum %d pushes. Confirm this exact plan by adding --publish %s\n", g.pushLimit(), g.approval())
+		_, err = fmt.Fprintf(out, "Maximum %d pushes. No token limit. Confirm this exact plan by adding --publish %s\n", g.pushLimit(), g.approval())
 		return err
 	}
 	if approval != g.approval() {
@@ -208,7 +208,7 @@ func (r *run) pilotCycle(resuming bool) error {
 		return r.reviewLoop(s, false, r)
 	}
 	if err := r.prepareSessions(true); err != nil {
-		// Partially loaded usage must never replace the saved budget.
+		// Partially loaded usage must never replace the saved token count.
 		r.live = nil
 		return errors.Join(errUnconfirmed, err)
 	}
@@ -337,7 +337,7 @@ func resumePR(dir, target string, open func() (*pilot, error), out io.Writer) er
 		return errors.New("this run has file-specific approval. Use the original binary to reconcile it")
 	}
 	if !s.recoverable() {
-		return errors.New("invalid recovery evidence or exhausted budget")
+		return errors.New("invalid recovery evidence or push count")
 	}
 	p, err := open()
 	if err != nil {
@@ -357,7 +357,7 @@ func (s State) recoverable() bool {
 	}
 	if s.Phase == "waiting-ci" {
 		return s.Grant.Evidence == renderArtifact && !s.Grant.CommentOnly && s.Wait != nil && !s.Wait.Until.IsZero() &&
-			!s.Wait.Until.After(s.Updated.Add(renderWait)) && s.Tokens < tokenThreshold && s.CommentID == 0 &&
+			!s.Wait.Until.After(s.Updated.Add(renderWait)) && s.CommentID == 0 &&
 			commitID.MatchString(s.Wait.Parent) && s.Wait.Parent != s.Head && (s.Pushes != 1 || s.Wait.Parent == s.Grant.Head) &&
 			s.Wait.CommentID > 0 && len(s.Wait.ReviewDigest) == 64 &&
 			s.Pushes > 0 && s.Sessions.Reviews == s.Pushes && s.Sessions.Fixes == s.Pushes && s.Evidence == nil && s.Review == "none" &&
@@ -371,7 +371,7 @@ func (s State) recoverable() bool {
 	}
 	return !s.Grant.CommentOnly && s.PostOp == "" && s.PostDigest == "" && s.PostID == 0 && s.Pushes < maxPushes && s.Sessions.Fixes == s.Pushes+1 && s.Review == "changes-requested" &&
 		s.ReviewAuthor == s.Grant.Identity.Publisher.Login && commitID.MatchString(s.CommitTree) &&
-		(s.Phase == "push-pending" && commitID.MatchString(s.Pending) || s.Phase == "commit-pending" && s.Pending == "" && s.Tokens < tokenThreshold)
+		(s.Phase == "push-pending" && commitID.MatchString(s.Pending) || s.Phase == "commit-pending" && s.Pending == "")
 }
 
 // Linux /proc/<pid>/stat field 22 is the start time in clock ticks.
@@ -430,7 +430,7 @@ func (s State) blockedHelp(work string, out io.Writer) {
 		fmt.Fprintln(out, "Verify the outstanding write on GitHub before starting another run. Keep the saved state.")
 		return
 	}
-	fmt.Fprintln(out, "This run cannot resume. Check the findings before previewing a new run with fresh limits.")
+	fmt.Fprintln(out, "This run cannot resume. Check the findings before previewing a new run.")
 	if s.Grant.LegacyAllow != nil && !s.Grant.CommentOnly {
 		fmt.Fprintln(out, "A new plan requests repository-wide fixes. The previous file-specific approval does not carry over.")
 	}

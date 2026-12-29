@@ -68,7 +68,10 @@ func (s State) String() string {
 		line += fmt.Sprintf("  codex: reviews=%d fixes=%d", s.Sessions.Reviews, s.Sessions.Fixes)
 	}
 	if s.Engine == "experiment" || s.Engine == "github" {
-		line += fmt.Sprintf(" pushes=%d/%d tokens=%d/%d", s.Pushes, s.Grant.pushLimit(), s.Tokens, tokenThreshold)
+		line += fmt.Sprintf(" pushes=%d/%d tokens=%d", s.Pushes, s.Grant.pushLimit(), s.Tokens)
+		if s.Engine == "experiment" {
+			line += fmt.Sprintf("/%d", experimentTokenThreshold)
+		}
 	}
 	if s.Pending != "" {
 		line += "  unconfirmed=" + s.Pending

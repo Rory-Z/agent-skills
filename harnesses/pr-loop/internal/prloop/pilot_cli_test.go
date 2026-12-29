@@ -17,15 +17,18 @@ import (
 	"testing"
 )
 
+// Two calls cross the former token threshold before fixing or recovery.
+const pilotCallTokens = 200_000
+
 // Use the installed CLI for all sessions and edits. The only Responses
 // server seen by this test runs on loopback with synthetic inputs.
 func pilotCLI(t *testing.T) (*pilotLab, RunOptions) {
 	l := newPilotLab(t)
 	l.pr.Body = strings.Repeat("Keep the timeout in seconds. ", 20)
-	return pilotCLIWith(t, l, 49)
+	return pilotCLIWith(t, l)
 }
 
-func pilotCLIWith(t *testing.T, l *pilotLab, tokensPerCall int) (*pilotLab, RunOptions) {
+func pilotCLIWith(t *testing.T, l *pilotLab) (*pilotLab, RunOptions) {
 	t.Helper()
 	source := fixture(t.TempDir())
 	if err := source.init(false); err != nil {
@@ -120,7 +123,7 @@ func pilotCLIWith(t *testing.T, l *pilotLab, tokensPerCall int) (*pilotLab, RunO
 		send("response.created", map[string]any{"response": res})
 		send("response.output_item.done", map[string]any{"item": item, "output_index": 0})
 		res["status"], res["output"] = "completed", []any{item}
-		res["usage"] = map[string]int{"input_tokens": tokensPerCall - 7, "output_tokens": 7, "total_tokens": tokensPerCall}
+		res["usage"] = map[string]int{"input_tokens": pilotCallTokens - 7, "output_tokens": 7, "total_tokens": pilotCallTokens}
 		send("response.completed", map[string]any{"response": res})
 	}))
 	t.Cleanup(server.Close)
@@ -165,7 +168,7 @@ if [[ " $* " != *" fork "* ]]; then [[ " $* " == *" --effort high "* ]]; fi
 }
 
 // One review, one context response, two fix calls and a full re-review.
-const fullPilotTokens = 5 * 49
+const fullPilotTokens = 5 * pilotCallTokens
 
 func TestPilotCLI(t *testing.T) {
 	l, o := pilotCLI(t)
@@ -193,14 +196,16 @@ func TestPilotCLI(t *testing.T) {
 	if err := ResumePR(o.URL, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if err := ShowStatus(o.URL, false, &out); err != nil || !strings.Contains(out.String(), "writer=stopped") {
+	out.Reset()
+	if err := ShowStatus(o.URL, false, &out); err != nil || !strings.Contains(out.String(), "writer=stopped") ||
+		!strings.Contains(out.String(), fmt.Sprintf("pushes=1/2 tokens=%d ", fullPilotTokens)) {
 		t.Fatal(err, out.String())
 	}
 }
 
 func TestPilotBlockedAfterEdit(t *testing.T) {
-	// Two review calls and two fix calls consume the run's budget.
-	l, o := pilotCLIWith(t, newPilotLab(t), tokenThreshold/4)
+	l, o := pilotCLI(t)
+	o.Check = "exit 1"
 	p := l.service
 	g, err := p.api.plan(o, p.rules)
 	if err != nil {
@@ -209,7 +214,7 @@ func TestPilotBlockedAfterEdit(t *testing.T) {
 	var out bytes.Buffer
 	err = p.start(o, g.approval(), &out)
 	s, readErr := savedRun(p.dir)
-	if err == nil || readErr != nil || s.Phase != "blocked" || s.Tokens != tokenThreshold || l.posts != 1 || l.pushes != 0 {
+	if err == nil || readErr != nil || s.Phase != "blocked" || s.Tokens != 4*pilotCallTokens || l.posts != 1 || l.pushes != 0 {
 		t.Fatal(err, readErr, out.String())
 	}
 	work := filepath.Join(p.dir, s.Run, "work")
@@ -224,7 +229,7 @@ func TestPilotBlockedAfterEdit(t *testing.T) {
 		if strings.Contains(text, "--publish") || strings.Contains(text, sampleSpec) {
 			t.Fatal("publication flag or source quote in recovery output", text)
 		}
-		for _, want := range []string{"token budget exhausted", "A timeout of 0 disables waiting.", work, g.previewCommand()} {
+		for _, want := range []string{"approved check failed", "A timeout of 0 disables waiting.", work, g.previewCommand()} {
 			if !strings.Contains(text, want) {
 				t.Fatal(want, text)
 			}
@@ -233,7 +238,7 @@ func TestPilotBlockedAfterEdit(t *testing.T) {
 }
 
 func evidencePilotCLI(t *testing.T, wait bool) (*pilotLab, RunOptions) {
-	l, o := pilotCLIWith(t, pilotLabWith(t, overlayFile, testOverlay+"      timeout: 10\n", testOverlay+"      timeout: 0\n"), 49)
+	l, o := pilotCLIWith(t, pilotLabWith(t, overlayFile, testOverlay+"      timeout: 10\n", testOverlay+"      timeout: 0\n"))
 	o.Evidence, o.Check = renderArtifact, "grep -q 'timeout: 30' "+overlayFile
 	var m evidenceFixture
 	var head string
@@ -476,7 +481,7 @@ func TestCommentOnlyPublication(t *testing.T) {
 			l.push, l.protected = false, true
 			head := l.pr.Head.SHA
 			invisible := scenario == "late receipt"
-			trees, tokens := 0, int64(49)
+			trees, tokens := 0, int64(pilotCallTokens)
 			const defaults = "timeout: 30"
 			defaultFile := contextEntry{"defaults.yaml", "100644", "blob", strings.Repeat("a", 40), len(defaults)}
 			l.intercept = func(w http.ResponseWriter, q *http.Request) bool {

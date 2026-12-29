@@ -25,6 +25,9 @@ func TestPreviewAndLocalStatus(t *testing.T) {
 	if !strings.Contains(out.String(), "across the repository") || strings.Contains(out.String(), `"Allow"`) {
 		t.Fatal("preview must disclose repository-wide fixes", out.String())
 	}
+	if !strings.Contains(out.String(), "Maximum 2 pushes. No token limit.") {
+		t.Fatal("preview must disclose push and token policies", out.String())
+	}
 	_, digest, ok := strings.Cut(out.String(), "--publish ")
 	g, err := f.api.plan(o, p.rules)
 	if err != nil || !ok || strings.TrimSpace(digest) != g.approval() || f.posts != 0 {

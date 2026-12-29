@@ -16,11 +16,17 @@ import (
 	"time"
 )
 
-// The CLI reports usage after a turn, so only the push limit is a hard cap.
 const (
-	maxPushes      = 2
-	tokenThreshold = 300_000
+	maxPushes                = 2
+	experimentTokenThreshold = 300_000
 )
+
+func (r *run) checkExperimentTokens() error {
+	if r.state.Engine == "experiment" && r.state.Tokens >= experimentTokenThreshold {
+		return fmt.Errorf("token budget exhausted (%d of %d)", r.state.Tokens, experimentTokenThreshold)
+	}
+	return nil
+}
 
 // Each experiment authorizes one file and validates the exact bytes
 // independently of the reviewer, fixer and checkout.

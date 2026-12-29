@@ -61,7 +61,7 @@ Use the development context to verify each blocking finding at the current head.
 `
 
 func rulesDigest(rules, evidence string, commentOnly bool) string {
-	values := []any{rules, assessInstructions, contextInstructions, finishInstructions, assessmentSchema, fixGates, fixInstructions, maxPushes, tokenThreshold, maxReviewBytes, maxContextBytes, maxNearbyBytes}
+	values := []any{rules, assessInstructions, contextInstructions, finishInstructions, assessmentSchema, fixGates, fixInstructions, maxPushes, maxReviewBytes, maxContextBytes, maxNearbyBytes}
 	if !commentOnly {
 		values = append(values, reuseInstructions, remainingInstructions, suppliedInstructions, refreshInstructions, maxContextFiles)
 	}
@@ -343,9 +343,6 @@ func (r *run) assess(head, diff string) (string, string, error) {
 		}
 		maps.Copy(files, more.Files)
 		if err := r.checkpoint("reviewing"); err != nil {
-			return "", "", err
-		}
-		if err := r.checkTokens(); err != nil {
 			return "", "", err
 		}
 		res, err = ask(followup)
