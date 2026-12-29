@@ -331,7 +331,7 @@ func resumePR(dir, target string, open func() (*pilot, error), out io.Writer) er
 	switch s.Phase {
 	case "comment-pending", "commit-pending", "push-pending", "waiting-ci":
 	default:
-		return fmt.Errorf("cannot resume phase %q; inspect the preserved work directory", s.Phase)
+		return fmt.Errorf("cannot resume phase %q. Inspect the run with pr-loop status %s", s.Phase, target)
 	}
 	if !s.recoverable() {
 		return errors.New("invalid recovery evidence or exhausted budget")
@@ -405,6 +405,30 @@ func (s State) writer() string {
 	}
 }
 
+func (s State) blockedHelp(work string, out io.Writer) {
+	// A pending or rejected publication can still point to the prior result.
+	if s.Blockers != "" && s.CommentID != 0 && s.CommentID != s.Grant.PriorID {
+		fmt.Fprintln(out, "Blockers from the last confirmed review")
+		for _, finding := range strings.Split(s.Blockers, "\n") {
+			fmt.Fprintf(out, "  - %q\n", finding)
+		}
+	} else if s.CommentID == 0 {
+		fmt.Fprintln(out, "No confirmed review for this head.")
+	} else {
+		fmt.Fprintln(out, "Inspect the linked Review Result.")
+	}
+	if info, err := os.Lstat(work); err == nil && info.IsDir() {
+		fmt.Fprintln(out, "Work directory", work)
+		fmt.Fprintln(out, "Inspect any local edits here. A new run starts at the remote PR head without these edits.")
+	}
+	if !s.canArchive() {
+		fmt.Fprintln(out, "Verify the outstanding write on GitHub before starting another run. Keep the saved state.")
+		return
+	}
+	fmt.Fprintln(out, "This run cannot resume. Check the findings before previewing a new run with fresh limits.")
+	fmt.Fprintln(out, s.Grant.previewCommand())
+}
+
 func ShowStatus(target string, watch bool, out io.Writer) error {
 	var previous string
 	for {
@@ -426,8 +450,15 @@ func ShowStatus(target string, watch bool, out io.Writer) error {
 			stopped = target != "" && writer == "stopped"
 			fmt.Fprintf(&buf, "%s  writer=%s  %s\n", s.Grant.Target.url(), writer, s)
 			work := filepath.Join(dir, s.Run, "work")
+			if s.Phase == "blocked" && target != "" {
+				s.blockedHelp(work, &buf)
+				continue
+			}
 			if _, err := os.Lstat(work); err == nil {
 				fmt.Fprintln(&buf, "Work directory", work)
+			}
+			if s.Phase == "blocked" {
+				fmt.Fprintln(&buf, "For details, run pr-loop status", s.Grant.Target.url())
 			}
 		}
 		if buf.String() != previous {

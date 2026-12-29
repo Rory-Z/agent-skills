@@ -158,6 +158,22 @@ func renderAssessment(res modelReview, p prInfo, lines map[int]changedLine, diff
 	return verdict, strings.TrimSpace(body), nil
 }
 
+// Keep the validated locations and descriptions for offline status. Source
+// quotes, traces and advisories stay in the full Review Result.
+func (res modelReview) blockerSummary(lines map[int]changedLine) string {
+	var summary []string
+	if res.Status == "blocked" {
+		summary = append(summary, res.Rationale)
+	}
+	for _, f := range res.Findings {
+		switch f.Basis {
+		case "standard", "spec", "caller":
+			summary = append(summary, lines[f.Line].where+" "+f.Evidence)
+		}
+	}
+	return strings.Join(summary, "\n")
+}
+
 func (source *reviewFiles) documents(g *grant, lines map[int]changedLine) (string, map[string]string, error) {
 	entries := map[string]contextEntry{"AGENTS.md": {}, "CONTRIBUTING.md": {}, "CONTEXT.md": {}, "CONTEXT-MAP.md": {}}
 	entries[g.Spec] = contextEntry{}
@@ -333,8 +349,12 @@ func (r *run) assess(head, diff string) (string, string, error) {
 	}
 	s.Reviews++
 	verdict, body, err := renderAssessment(res, p, lines, diff, spec, files)
+	if err != nil {
+		return "", "", err
+	}
+	r.state.Blockers = res.blockerSummary(lines)
 	r.state.Context = nil
-	if err == nil && !g.CommentOnly && !compacted && verdict == "changes-requested" {
+	if !g.CommentOnly && !compacted && verdict == "changes-requested" {
 		next := &reviewContext{Head: head, Thread: s.Review, Files: map[string]string{}}
 		for path, body := range files {
 			if _, required := docs[path]; !required {
@@ -344,7 +364,7 @@ func (r *run) assess(head, diff string) (string, string, error) {
 		next.Digest = next.digest(g, lines, docs)
 		r.state.Context = next
 	}
-	return verdict, body, err
+	return verdict, body, nil
 }
 
 func (r *run) edit(s snapshot) error {

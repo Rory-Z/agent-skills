@@ -27,6 +27,7 @@ type State struct {
 	Sessions                         Sessions
 	Run, Phase, Base, Head, Pending  string
 	Review                           string
+	Blockers                         string `json:",omitempty"`
 	CommentID, PostID                int
 	ReviewDigest, PostOp, PostDigest string
 	Pushes                           int

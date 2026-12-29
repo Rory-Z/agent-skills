@@ -5,7 +5,9 @@ import (
 	"encoding/base64"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -74,6 +76,85 @@ func TestPreviewAndLocalStatus(t *testing.T) {
 		if s.canArchive() != (want == "stopped") {
 			t.Fatal("incorrect decision about replacing run", want)
 		}
+	}
+}
+
+func TestBlockedRunGuidance(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	g, err := testService(t).api.plan(pilotOptions(), "rules")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, err := g.stateDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	work := filepath.Join(dir, "run-one", "work")
+	if err := os.MkdirAll(work, 0700); err != nil {
+		t.Fatal(err)
+	}
+	s := State{Engine: "github", Grant: g, Approval: g.approval(), Run: "run-one", Phase: "blocked", Head: g.Head,
+		Review: "changes-requested", CommentID: 1, Blockers: "timeout-seconds.txt:1 Waiting disabled.", Pushes: maxPushes,
+		Reason: "fix budget exhausted after 2 confirmed pushes"}
+	if err := saveJSON(dir, "state.json", s); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", "")
+	var out bytes.Buffer
+	if err := ShowStatus(prURL, true, &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{s.Reason, s.Blockers, work, "#issuecomment-1", "pr-loop run " + prURL, "--effort low", "--allow " + setting} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatal("missing", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "--publish") || strings.Contains(out.String(), s.Approval) {
+		t.Fatal("unexpected advice or authorization", out.String())
+	}
+	if err := ResumePR(prURL, io.Discard); err == nil || !strings.Contains(err.Error(), "pr-loop status "+prURL) {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := ShowStatus("", false, &out); err != nil || !strings.Contains(out.String(), "pr-loop status "+prURL) ||
+		strings.Contains(out.String(), g.From) || strings.Contains(out.String(), g.Check) || strings.Contains(out.String(), "Waiting disabled") {
+		t.Fatal(err, out.String())
+	}
+	// A rejected publication still points at the result that preceded this run.
+	g.PriorID = s.CommentID
+	out.Reset()
+	s.blockedHelp(work, &out)
+	if strings.Contains(out.String(), s.Blockers) {
+		t.Fatal("unconfirmed findings attributed to the prior review")
+	}
+	r := run{state: s}
+	r.observed(snapshot{head: g.Identity.Base})
+	if r.state.Blockers != "" {
+		t.Fatal("stale findings on the new head")
+	}
+	r.state.Pending = g.Head
+	out.Reset()
+	r.state.blockedHelp(work, &out)
+	if strings.Contains(out.String(), "pr-loop run") || strings.Contains(out.String(), s.Blockers) || !strings.Contains(out.String(), "outstanding write") {
+		t.Fatal(out.String())
+	}
+}
+
+func TestPreviewCommand(t *testing.T) {
+	o := pilotOptions()
+	o.Check = `grep -q 'timeout: 30' "$file" && echo $(printf changed)`
+	o.Allow = append(o.Allow, "second.go")
+	o.Trusted, o.Evidence, o.Effort = []string{"second"}, renderArtifact, "high"
+	g, err := testService(t).api.plan(o, "rules")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Capture the shell arguments without running pr-loop or the check.
+	got, err := exec.Command("/bin/sh", "-c", `set -- `+g.previewCommand()+`; printf '%s\n' "$@"`).Output()
+	want := []string{"pr-loop", "run", prURL, "--from", o.From, "--model", o.Model, "--effort", "high", "--spec", o.Spec,
+		"--allow", setting, "--allow", "second.go", "--check", o.Check, "--evidence", renderArtifact, "--trusted-reviewer", "second"}
+	if err != nil || !slices.Equal(strings.Split(strings.TrimSpace(string(got)), "\n"), want) {
+		t.Fatal(err, string(got))
 	}
 }
 

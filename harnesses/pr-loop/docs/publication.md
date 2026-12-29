@@ -76,8 +76,9 @@ set -- run "$url" --from "$dev" --model YOUR_MODEL \
   under `/bin/sh -ec` in an isolated checkout of the staged tree without
   Git metadata or network access. The timeout is one minute. Use a
   self-contained check that fails on the original defect. Keep secrets
-  out of the command. The preview, process arguments, terminal history
-  and private run record can contain it.
+  out of the command. The preview, process arguments, terminal history,
+  private run record and [blocked run details](#when-a-run-is-blocked)
+  can contain it.
 
 ### Use CI evidence
 
@@ -212,7 +213,7 @@ writer stops. An unfiltered watch continues until interrupted.
 | `evidence=used` | The review selected the listed run, attempt and artifact. Check the separate CI snapshot for overall status. |
 | `evidence=skipped` | The reason in parentheses explains why the review proceeded without a comparison. |
 | `done` | The authorized work finished. A comment-only run can end with `pass` or `changes-requested`. Check the verdict and CI separately. |
-| `blocked` | The run stopped. Inspect the reason and preserved work before another decision. |
+| `blocked` | [Inspect the findings and preserved work](#when-a-run-is-blocked) before starting another run. |
 
 When `REX_BLOCK` is present and standard output is a terminal, the
 writer emits [OSC 7501](https://www.superlogical.com/rex/docs/build/program-status)
@@ -330,6 +331,37 @@ not estimate unreported usage or guarantee lower cost.
 
 Follow [ADR 0004](../../../docs/adr/0004-isolate-pr-loop-fixes-in-a-detached-worktree.md)
 and [ADR 0005](../../../docs/adr/0005-separate-judgment-from-authorization.md).
+
+## When a run is blocked
+
+Check the phase first. A passing final review can end in `done` even
+when the push count reaches two or the last turn crosses the token
+threshold. A `blocked` run never retries automatically. `resume` cannot
+extend its budget.
+
+```sh
+pr-loop status "$url"
+```
+
+1. Read the reason and the last confirmed blockers for the displayed
+   head. Follow the Review Result link for details. A stop before the
+   first result on a new head can leave no findings for that head.
+2. If the output lists a work directory, inspect it before starting over.
+   Set `work` to that path and run `git -C "$work" status --short` and
+   `git -C "$work" diff HEAD`. An edit can still be untested. A new run
+   starts from the current remote head and leaves these files behind.
+3. If the same problem persists, fix it manually or adjust the scope
+   and check. To try another run, inspect the printed `pr-loop run`
+   command. It previews the previous options against the current PR
+   without publishing. Check the plan before adding `--publish` with
+   the digest from that preview. A new run has its own limits.
+
+An outstanding write suppresses the preview command. Verify the remote
+result and keep the local state. See [recovery](#recover-a-run).
+
+Keep the blocked output private. Both the original command and single-PR
+status (including `--watch`) can show findings, the development session ID
+and the check command. The all-PR summary omits these details.
 
 ## Recover a run
 

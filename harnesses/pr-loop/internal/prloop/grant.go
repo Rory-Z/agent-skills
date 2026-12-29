@@ -1,6 +1,7 @@
 package prloop
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,6 +38,40 @@ func (g grant) approval() string {
 	data, _ := json.Marshal(g)
 	return bodyDigest(string(data))
 }
+
+// Rebuild only operator inputs. A preview resolves the current PR and
+// identities again, without carrying over the old publication digest.
+func (g grant) previewCommand() string {
+	args := []string{"pr-loop", "run", g.Target.url()}
+	if g.CommentOnly {
+		args = append(args, "--comment-only")
+	} else {
+		args = append(args, "--from", g.From)
+	}
+	args = append(args, "--model", g.Model, "--effort", cmp.Or(g.Effort, DefaultEffort), "--spec", g.Spec)
+	for _, path := range g.Allow {
+		args = append(args, "--allow", path)
+	}
+	if !g.CommentOnly {
+		args = append(args, "--check", g.Check)
+	}
+	if g.Evidence != "" {
+		args = append(args, "--evidence", g.Evidence)
+	}
+	for _, user := range g.Trusted {
+		if user != g.Identity.Publisher {
+			args = append(args, "--trusted-reviewer", user.Login)
+		}
+	}
+	for i, arg := range args {
+		if !shellWord.MatchString(arg) {
+			args[i] = "'" + strings.ReplaceAll(arg, "'", `'\''`) + "'"
+		}
+	}
+	return strings.Join(args, " ")
+}
+
+var shellWord = regexp.MustCompile(`^[a-zA-Z0-9_./:-]+$`)
 
 func (g *grant) pushLimit() int {
 	if g != nil && g.CommentOnly {

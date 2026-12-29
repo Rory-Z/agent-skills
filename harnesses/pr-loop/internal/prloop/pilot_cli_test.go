@@ -22,10 +22,10 @@ import (
 func pilotCLI(t *testing.T) (*pilotLab, RunOptions) {
 	l := newPilotLab(t)
 	l.pr.Body = strings.Repeat("Keep the timeout in seconds. ", 20)
-	return pilotCLIWith(t, l)
+	return pilotCLIWith(t, l, 49)
 }
 
-func pilotCLIWith(t *testing.T, l *pilotLab) (*pilotLab, RunOptions) {
+func pilotCLIWith(t *testing.T, l *pilotLab, tokensPerCall int) (*pilotLab, RunOptions) {
 	t.Helper()
 	source := fixture(t.TempDir())
 	if err := source.init(false); err != nil {
@@ -117,7 +117,7 @@ func pilotCLIWith(t *testing.T, l *pilotLab) (*pilotLab, RunOptions) {
 		send("response.created", map[string]any{"response": res})
 		send("response.output_item.done", map[string]any{"item": item, "output_index": 0})
 		res["status"], res["output"] = "completed", []any{item}
-		res["usage"] = map[string]int{"input_tokens": 42, "output_tokens": 7, "total_tokens": 49}
+		res["usage"] = map[string]int{"input_tokens": tokensPerCall - 7, "output_tokens": 7, "total_tokens": tokensPerCall}
 		send("response.completed", map[string]any{"response": res})
 	}))
 	t.Cleanup(server.Close)
@@ -192,8 +192,42 @@ func TestPilotCLI(t *testing.T) {
 	}
 }
 
+func TestPilotBlockedAfterEdit(t *testing.T) {
+	// Two review calls and two fix calls consume the run's budget.
+	l, o := pilotCLIWith(t, newPilotLab(t), tokenThreshold/4)
+	p := l.service
+	g, err := p.api.plan(o, p.rules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	err = p.start(o, g.approval(), &out)
+	s, readErr := savedRun(p.dir)
+	if err == nil || readErr != nil || s.Phase != "blocked" || s.Tokens != tokenThreshold || l.posts != 1 || l.pushes != 0 {
+		t.Fatal(err, readErr, out.String())
+	}
+	work := filepath.Join(p.dir, s.Run, "work")
+	if !strings.Contains(mustGit(t, work, "diff", "HEAD"), "+30") {
+		t.Fatal("missing retained edit")
+	}
+	var status bytes.Buffer
+	if err := ShowStatus(o.URL, false, &status); err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{out.String(), status.String()} {
+		if strings.Contains(text, "--publish") || strings.Contains(text, sampleSpec) {
+			t.Fatal("publication flag or source quote in recovery output", text)
+		}
+		for _, want := range []string{"token budget exhausted", "A timeout of 0 disables waiting.", work, g.previewCommand()} {
+			if !strings.Contains(text, want) {
+				t.Fatal(want, text)
+			}
+		}
+	}
+}
+
 func evidencePilotCLI(t *testing.T, wait bool) (*pilotLab, RunOptions) {
-	l, o := pilotCLIWith(t, pilotLabWith(t, overlayFile, testOverlay+"      timeout: 10\n", testOverlay+"      timeout: 0\n"))
+	l, o := pilotCLIWith(t, pilotLabWith(t, overlayFile, testOverlay+"      timeout: 10\n", testOverlay+"      timeout: 0\n"), 49)
 	o.Evidence, o.Allow, o.Check = renderArtifact, []string{overlayFile}, "grep -q 'timeout: 30' "+overlayFile
 	var m evidenceFixture
 	var head string
@@ -509,6 +543,9 @@ func TestCommentOnlyPublication(t *testing.T) {
 				want = "changes-requested"
 			} else if scenario == "blocked" {
 				phase = "blocked"
+				if s.Blockers != "Cannot resolve the timeout." || !strings.Contains(g.previewCommand(), "--comment-only") || strings.Contains(g.previewCommand(), "--from") {
+					t.Fatal(s.Blockers, g.previewCommand())
+				}
 			} else if scenario == "pass" {
 				tokens *= 2 // One extra model turn, still one tree read and one comment.
 			}

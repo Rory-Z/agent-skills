@@ -49,6 +49,9 @@ func (r *run) checkpoint(phase string) error {
 		return err
 	}
 	fmt.Fprintln(r.out, r.state)
+	if r.pilot != nil && phase == "blocked" {
+		r.state.blockedHelp(r.work(), r.out)
+	}
 	if r.pilot != nil && r.out == os.Stdout && os.Getenv("REX_BLOCK") != "" && (previous != phase || r.state.WriterPID == 0) {
 		if info, err := os.Stdout.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
 			fmt.Fprint(r.out, r.state.rexStatus())
@@ -74,6 +77,9 @@ func (r *run) observeRemote() (snapshot, error) {
 }
 
 func (r *run) observed(s snapshot) {
+	if r.state.Head != s.head {
+		r.state.Blockers = ""
+	}
 	r.state.Base, r.state.Head = s.base, s.head
 	r.state.ReviewDigest = bodyDigest(s.result.Body)
 	r.state.ReviewAuthor = s.result.Author
