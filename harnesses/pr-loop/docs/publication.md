@@ -70,8 +70,8 @@ set -- run "$url" --from "$dev" --model YOUR_MODEL \
   checkout and before writes. If the branch moves, inspect the PR and
   preview again once the refs agree. The harness never rebases the PR.
 - Only the current run's confirmed `changes-requested` result can start a
-  fix. The Fix Session must address the blocking findings with the smallest
-  necessary change. Advisories and a `blocked` verdict never authorize edits.
+  fix. Encourage refactoring across files when it simplifies the fix within
+  the requested scope. Advisories and a `blocked` verdict never authorize edits.
 - Fixes can add, edit, move or delete regular text files. Existing files
   must retain their mode. The harness checks both paths of a move. It
   rejects links, submodules, ignored files and changes to protected paths.
@@ -84,10 +84,11 @@ set -- run "$url" --from "$dev" --model YOUR_MODEL \
 - Supply a trusted `--check` command for the authorized change. It runs
   under `/bin/sh -ec` in an isolated checkout of the staged tree without
   Git metadata or network access. The timeout is one minute. Use a
-  self-contained check that fails on the original defect. Keep secrets
-  out of the command. The preview, process arguments, terminal history,
-  private run record and [blocked run details](#when-a-run-is-blocked)
-  can contain it.
+  self-contained check that fails on the original defect. Prefer an existing
+  end-to-end scenario. Verify its artifact before the temporary checkout is
+  removed. Keep secrets out of the command. The preview, process arguments,
+  terminal history, private run record and
+  [blocked run details](#when-a-run-is-blocked) can contain it.
 
 ### Use CI evidence
 
@@ -503,8 +504,8 @@ fast-forward pull.
   and one changed-line label per file. A caller citation must quote an
   added line of production code or a production line from a supplied file.
   Tests can support the explanation. A test-only caller cannot authorize
-  a fix. Keep optional changes and extra test coverage in Advisories.
-  The harness verifies citations,
+  a fix. Recommend new tests only for demonstrated gaps in behavioral
+  coverage. The harness verifies citations,
   renders the sections, escapes mentions and rejects embedded control
   markers. Missing coverage cannot become a pass. A blocked review retains
   established findings and authorizes no fix. The harness appends two

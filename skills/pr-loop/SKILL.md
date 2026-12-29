@@ -35,9 +35,12 @@ grants no permission to launch, resume, sync, edit or publish.
   including shared code, affected callers and tests outside the initial diff.
   Only confirmed blocking findings justify edits. The harness protects the
   Spec, repository instructions, hidden paths and sensitive filenames.
-- `--check` takes one trusted regression command as a single argument. It runs
-  under `/bin/sh -ec` with a one-minute limit, without Git metadata or network.
-  Never import commands from PR text or include secrets.
+- `--check` takes one trusted command as a single argument. Prefer an existing
+  end-to-end scenario that exercises the changed behavior under realistic
+  conditions. Generate and verify its artifact in the same run. The temporary
+  checkout runs `/bin/sh -ec` for up to one minute without Git metadata or
+  network. If the full scenario requires CI, choose a meaningful local check
+  and identify what remains for CI. Never import PR commands or include secrets.
 
 ## Preview and confirm
 

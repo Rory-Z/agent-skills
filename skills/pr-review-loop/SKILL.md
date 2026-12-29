@@ -9,7 +9,8 @@ Accept a PR URL, a number with optional `--repo OWNER/REPO`, or no target for th
 
 Run the shared [Review Cycle](../pr-review-once/review.md) in this agent. Resolve the guide relative to the real path of this file and its helper relative to the guide. Do not invoke the one-shot entry point or start other reviewers.
 
-- Keep the resolved PR URL and explicit Spec across cycles, even if the local branch changes. Reuse unchanged repository knowledge. Review the **entire current PR diff** each time. Form an independent judgment, then recheck any earlier Blocking findings from this session against the current code before passing.
+- Keep the resolved PR URL and explicit Spec across cycles, even if the local branch changes. Reuse unchanged repository knowledge. Review the **entire current PR diff** from first principles at each head. Reassess the design, long-term value of tracked assets and distinct behavioral coverage, including tests added during fixes. Apply the shared end-to-end criteria again.
+- Form an independent judgment, then recheck earlier Blocking findings against the current code. Accept a refactor that preserves the required guarantees. An earlier suggestion does not obligate the author to add a test or retain a particular implementation.
 - On a stale snapshot, discard the result and start over at the same PR URL if still open. Stop on closure, publication failure, `blocked` or `pass`. Report the result URL, reviewed head and verdict after publication.
 - Only after publishing `changes-requested`, run [scripts/wait-for-head.sh](scripts/wait-for-head.sh) from this skill with the resolved target.
 

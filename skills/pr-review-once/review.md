@@ -22,17 +22,25 @@ Derive conclusions from the current evidence. Never read PR conversation comment
 
 ## Review the change
 
-Share one read across these checks. Follow relevant paths beyond the diff only to verify the changed behavior.
+Start from first principles. Who relies on this change? What outcome must they observe? Which guarantees must survive? Derive the simplest solution, including reuse or deletion, before judging the implementation. Share one read across all checks.
 
-- **Spec** — Compare intended and actual behavior. Identify omissions, incorrect implementations and unrequested scope. Cite the supporting requirement.
-- **Correctness, safety and security** — For each meaningful behavior change, try the most plausible counterexample. Trace it through real callers and guards. For side effects, consider relevant failures such as cancellation, partial success, retry or concurrent execution.
-- **Standards** — Cite applicable documented rules. Skip style checks enforced by tooling. Treat code smells as advisory.
-- **Ponytail** — Identify unnecessary code or abstraction and the simplest replacement that preserves behavior and safeguards.
-- **Tests** — Use `$prune-tests` in inspection-only mode for every new or affected case. Identify which regression it catches, whether its assertions would actually fail, and what coverage would disappear without it. Under **Advisories → Ponytail**, cite overlapping tests and recommend the smallest set preserving distinct coverage. Recommend rewriting the only guard for a behavior if it checks implementation details.
+- **Spec** — Compare that contract with actual behavior. Cite the requirement behind each omission or scope violation. Encourage broad refactoring across files and callers when it simplifies the design or removes a root cause. Diff size alone is never a defect.
+- **Correctness, safety and security** — For each meaningful change, trace the strongest plausible counterexample through real callers and guards. Consider cancellation, partial success, retries and concurrency where relevant.
+- **Standards** — Cite applicable documented rules. Skip style checks enforced by tooling.
+- **Ponytail** — What would break if the PR omitted this code, dependency, test, document, fixture, script or generated file? Keep only assets with a lasting purpose in Git. Recommend removing or combining the rest. One-off notes, debugging aids and run outputs belong outside Git.
+- **Tests** — For each affected test, identify a realistic regression it catches and the coverage lost by removing it. Redundant tests and change-detector tests are harmful.
+  - If another test covers the same failure, cite it and recommend removing the duplicate.
+  - If a behavior-preserving refactor breaks an assertion, show how. Recommend dropping checks of incidental source text, private structure or call order. Rewrite the only guard for a behavior against its observable outcome.
+  - A bug fix alone does not justify a new regression test. Identify a specific failure existing checks would miss before proposing one. Prefer extending an existing scenario.
+- **End-to-end testing** — Strongly prefer end-to-end tests as the only test mechanism. Use them to verify complex behavior through the real entry point. Require a medium-to-hard scenario, such as recovery after partial success. A trivial happy path is insufficient. Each run must finish by producing a reproducible, verifiable artifact outside Git. Check that another maintainer can repeat the scenario with known inputs and independently verify the artifact against the expected outcome. Justify any narrower test by a distinct behavior the scenario cannot reliably exercise.
+
+### Classify findings
+
+Apply `$prune-tests` in inspection-only mode. Under **Advisories → Ponytail**, give concrete removals, replacements and coverage gaps with file locations. Explain what still protects the behavior. Never infer missing coverage from the absence of a new test file.
 
 Before reporting a blocker, try to disprove it against the Spec, prior behavior, caller guarantees and existing safeguards. Give a file/line, reachable trigger or unmet rule, evidence, consequence and why this PR must address it. Deduplicate by root cause.
 
-The user request and Spec define scope. Only documented standard violations, concrete Spec or scope defects, and diff-attributable correctness, safety or security defects block. Classify by evidence regardless of which check discovered the problem. Simplification preferences and unrelated pre-existing defects cannot block. A necessary fix can extend to shared code, callers and regression tests outside the diff. Expanding requested behavior requires a user decision.
+The user request and Spec define scope. Only documented standard violations, concrete Spec or scope defects, and diff-attributable correctness, safety or security defects block. Classify by evidence regardless of which check discovered the problem. Design and test preferences alone cannot block. Exclude unrelated pre-existing defects. A necessary fix may span the repository. Expanding requested behavior requires a user decision.
 
 ## Publish one Review Result
 
