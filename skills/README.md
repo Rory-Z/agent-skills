@@ -58,7 +58,10 @@ Omit the URL when the current branch has one open PR. Review the Spec and
 test command. After you confirm, the harness runs in a separate Rex window.
 It can publish Review Results and push fixes across the repository, including
 file additions, moves and deletions outside the original diff. Follow progress
-with `pr-loop status <PR-URL> --watch`.
+with `pr-loop status <PR-URL> --watch`. By default the skill includes
+[`--notify-dev`](../harnesses/pr-loop/docs/publication.md#return-the-result-to-codex)
+in the preview. The summary goes back to this session and can start an
+additional model turn. Ask to omit it before approving if you prefer Rex alone.
 
 ## PR review and fixes
 

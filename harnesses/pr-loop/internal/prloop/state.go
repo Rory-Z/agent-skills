@@ -17,6 +17,7 @@ import (
 type State struct {
 	WriterPID                        int             `json:",omitempty"`
 	WriterStart                      string          `json:",omitempty"`
+	NoticeAttempt                    string          `json:",omitempty"`
 	Grant                            *grant          `json:",omitempty"`
 	Context                          *reviewContext  `json:",omitempty"`
 	Evidence                         *evidenceRecord `json:",omitempty"`

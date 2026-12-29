@@ -42,8 +42,10 @@ func (r *run) checkpoint(phase string) error {
 	r.state.Phase = phase
 	r.state.Updated = time.Now().UTC()
 	dir := string(r.fixture)
+	var notice string
 	if r.pilot != nil {
 		dir = r.pilot.dir
+		notice = r.state.developmentNotice(previous)
 	}
 	if err := saveJSON(dir, "state.json", r.state); err != nil {
 		return err
@@ -58,6 +60,13 @@ func (r *run) checkpoint(phase string) error {
 	if r.pilot != nil && r.out == os.Stdout && os.Getenv("REX_BLOCK") != "" && (previous != phase || r.state.WriterPID == 0) {
 		if info, err := os.Stdout.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
 			fmt.Fprint(r.out, r.state.rexStatus())
+		}
+	}
+	if notice != "" {
+		if err := r.state.Grant.queueNotice(notice); err != nil {
+			fmt.Fprintln(r.out, "Warning: development notification unconfirmed. Check pr-loop status", r.state.Grant.Target.url())
+		} else {
+			fmt.Fprintln(r.out, "Queued the result in the development session.")
 		}
 	}
 	return nil

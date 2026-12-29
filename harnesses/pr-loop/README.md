@@ -51,8 +51,8 @@ of up to four files (32 KiB total) from the reviewed commit. For example,
 it can check a caller outside the diff. Only a request adds a second model turn.
 Both `run` modes support the same requests.
 
-Only `model` and `effort` belong in this file. The harness ignores the
-Codex user configuration. A publication plan records both settings.
+Only `model` and `effort` belong in this file. Review and fix calls ignore
+the Codex user configuration. A publication plan records both settings.
 Preview again after changing either value. `resume` uses the saved plan.
 
 ## Try the local demo
@@ -84,7 +84,9 @@ For development, run `go run ./harnesses/pr-loop demo` and
 
 From a Codex development session in Rex, use the optional
 [`$pr-loop` skill](../../skills/README.md#launch-automatic-review-and-fixes-from-codex)
-to prepare the full plan and launch it after confirmation.
+to prepare the full plan and launch it after confirmation. The skill adds
+[`--notify-dev`](docs/publication.md#return-the-result-to-codex) to queue
+the outcome in that session. A plain `pr-loop run` leaves this off.
 
 Use [`pr-loop review`](docs/guide.md#review-a-github-pr-without-publishing)
 for a read-only review and a local JSON report. It sends the PR diff,

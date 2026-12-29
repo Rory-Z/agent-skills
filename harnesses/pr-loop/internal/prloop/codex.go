@@ -31,6 +31,14 @@ type codexCLI struct {
 const DefaultEffort = "low"
 const codexTurnTimeout = 2 * time.Minute
 
+func codexCommand(ctx context.Context, bin string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, bin, args...)
+	// Some installations launch the native CLI via a Node wrapper.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	return cmd
+}
+
 func validateModel(model, effort string) error {
 	if !modelName.MatchString(model) {
 		return errors.New("set --model or model in config.yaml to a Codex model name")
@@ -101,10 +109,7 @@ func (c codexCLI) exec(id string, prompt []byte, role string) (string, string, e
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, c.bin, args...)
-	// Some installations launch the native CLI via a Node wrapper.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd := codexCommand(ctx, c.bin, args...)
 	cmd.Dir = work
 	cmd.Env = []string{
 		"HOME=" + home, "CODEX_HOME=" + home, "XDG_RUNTIME_DIR=" + home,

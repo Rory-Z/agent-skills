@@ -147,6 +147,10 @@ func pilotCLIWith(t *testing.T, l *pilotLab) (*pilotLab, RunOptions) {
 set -euo pipefail
 test -z "${GH_TOKEN-}${GITHUB_TOKEN-}${GIT_ASKPASS-}${SSH_AUTH_SOCK-}"
 export HTTP_PROXY=http://127.0.0.1:1 HTTPS_PROXY=http://127.0.0.1:1 NO_PROXY=localhost,127.0.0.1
+if [ "$1" = queue ]; then
+  test "$CODEX_HOME" = %q && test "$#" = 5 && test "$2" = --thread && test "$3" = %q && test "$4" = --message || exit 1
+  exec %q "$@"
+fi
 runtime=%q
 set -- "${@/"$0"/"$runtime"}"
 if [ "$1" = sandbox ]; then exec %q "$@"; fi
@@ -155,7 +159,7 @@ shift
 if [[ " $* " != *" fork "* ]]; then [[ " $* " == *" --effort high "* ]]; fi
 # Only the synthetic provider lacks a model catalog. Preserve all other warnings.
 %q exec -c 'model_provider="offline"' -c 'model_providers.offline={name="offline",base_url="%s/v1",wire_api="responses"}' "$@" | /usr/bin/jq -c 'select((.item.type=="error" and .item.severity=="warning" and (.item.message | startswith("Model metadata for ")))|not)'
-`, runtime.live.runtime, cli.bin, cli.bin, server.URL)
+`, home, dev, cli.bin, runtime.live.runtime, cli.bin, cli.bin, server.URL)
 	if err := os.WriteFile(filepath.Join(bin, "codex"), []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -172,6 +176,7 @@ const fullPilotTokens = 5 * pilotCallTokens
 
 func TestPilotCLI(t *testing.T) {
 	l, o := pilotCLI(t)
+	o.NotifyDev = true
 	var out bytes.Buffer
 	if err := l.service.start(o, "", &out); err != nil {
 		t.Fatal(err)
@@ -193,8 +198,11 @@ func TestPilotCLI(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(l.service.dir, s.Run, "work")); !os.IsNotExist(err) {
 		t.Fatal("expected clean worktree removal after completion", err)
 	}
-	if err := ResumePR(o.URL, io.Discard); err != nil {
+	if err := ResumePR(o.URL, &out); err != nil {
 		t.Fatal(err)
+	}
+	if strings.Count(out.String(), "Queued the result") != 1 {
+		t.Fatal("expected exactly one queue operation to the development session", out.String())
 	}
 	out.Reset()
 	if err := ShowStatus(o.URL, false, &out); err != nil || !strings.Contains(out.String(), "writer=stopped") ||
@@ -205,6 +213,7 @@ func TestPilotCLI(t *testing.T) {
 
 func TestPilotBlockedAfterEdit(t *testing.T) {
 	l, o := pilotCLI(t)
+	o.NotifyDev = true
 	o.Check = "exit 1"
 	p := l.service
 	g, err := p.api.plan(o, p.rules)
@@ -214,7 +223,8 @@ func TestPilotBlockedAfterEdit(t *testing.T) {
 	var out bytes.Buffer
 	err = p.start(o, g.approval(), &out)
 	s, readErr := savedRun(p.dir)
-	if err == nil || readErr != nil || s.Phase != "blocked" || s.Tokens != 4*pilotCallTokens || l.posts != 1 || l.pushes != 0 {
+	if err == nil || readErr != nil || s.Phase != "blocked" || s.Tokens != 4*pilotCallTokens || l.posts != 1 || l.pushes != 0 ||
+		strings.Count(out.String(), "Queued the result") != 1 {
 		t.Fatal(err, readErr, out.String())
 	}
 	work := filepath.Join(p.dir, s.Run, "work")
@@ -282,6 +292,7 @@ func TestPilotRecovery(t *testing.T) {
 			} else {
 				l, o = pilotCLI(t)
 			}
+			o.NotifyDev = point == "after-push"
 			p := l.service
 			g, err := p.api.plan(o, p.rules)
 			if err != nil {
@@ -415,10 +426,25 @@ func TestPilotRecovery(t *testing.T) {
 						t.Fatal("missing or unsafe recovery guidance", output)
 					}
 				}
+				if !strings.Contains(resumeOut.String(), "development notification unconfirmed") {
+					t.Fatal("missing development thread should only warn", resumeOut.String())
+				}
+				// Recover from a different Codex home. The queue wrapper only
+				// accepts the original destination.
+				if err := os.Rename(filepath.Join(home, "moved"), filepath.Join(home, "sessions")); err != nil {
+					t.Fatal(err)
+				}
+				t.Setenv("CODEX_HOME", t.TempDir())
+				if err := os.WriteFile(filepath.Join(os.Getenv("CODEX_HOME"), "auth.json"), []byte("{}"), 0600); err != nil {
+					t.Fatal(err)
+				}
 				l.pr.Head.SHA = s.Pending
 			}
 			if err := resume(); err != nil {
 				t.Fatal(err)
+			}
+			if strings.Contains(resumeOut.String(), "Queued the result") != o.NotifyDev {
+				t.Fatal("incorrect notification after recovery", resumeOut.String())
 			}
 			s, err = savedRun(p.dir)
 			before.Fixes, before.Reviews = 1, 2

@@ -87,6 +87,9 @@ func (p *pilot) start(opts RunOptions, approval string, out io.Writer) error {
 				return err
 			}
 		}
+		if g.NotifyHome != "" {
+			fmt.Fprintln(out, "Queue the outcome in the original development session with codex queue. This can start a model turn and use additional tokens, including after recovery.")
+		}
 		if err := json.NewEncoder(out).Encode(g); err != nil {
 			return err
 		}

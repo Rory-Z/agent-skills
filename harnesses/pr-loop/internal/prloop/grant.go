@@ -16,7 +16,7 @@ import (
 type RunOptions struct {
 	URL, From, Model, Effort, Spec, Check, Evidence string
 	Trusted                                         []string
-	CommentOnly                                     bool
+	CommentOnly, NotifyDev                          bool
 }
 
 type grant struct {
@@ -33,6 +33,8 @@ type grant struct {
 	Evidence                 string `json:",omitempty"`
 	// Older plans used low implicitly. Omit their missing field when checking the digest.
 	Effort string `json:",omitempty"`
+	// Only the original development home may receive a result, even on resume.
+	NotifyHome string `json:",omitempty"`
 }
 
 func (g grant) approval() string {
@@ -48,6 +50,9 @@ func (g grant) previewCommand() string {
 		args = append(args, "--comment-only")
 	} else {
 		args = append(args, "--from", g.From)
+		if g.NotifyHome != "" {
+			args = append(args, "--notify-dev")
+		}
 	}
 	args = append(args, "--model", g.Model, "--effort", cmp.Or(g.Effort, DefaultEffort), "--spec", g.Spec)
 	if !g.CommentOnly {
@@ -107,8 +112,8 @@ func (o RunOptions) validate() (pullTarget, error) {
 		return t, errors.New("expected --evidence kubernetes-rendered")
 	}
 	if o.CommentOnly {
-		if o.From != "" || o.Check != "" {
-			return t, errors.New("--comment-only excludes --from and --check")
+		if o.From != "" || o.Check != "" || o.NotifyDev {
+			return t, errors.New("--comment-only excludes --from, --check and --notify-dev")
 		}
 	} else if !threadID.MatchString(o.From) || strings.TrimSpace(o.Check) == "" || strings.IndexFunc(o.Check, unicode.IsControl) >= 0 {
 		return t, errors.New("fixes require --from UUID and --check COMMAND")
@@ -166,9 +171,16 @@ func (a *githubAPI) plan(o RunOptions, rules string) (*grant, error) {
 	if err != nil {
 		return nil, err
 	}
+	var notifyHome string
+	if o.NotifyDev {
+		notifyHome, err = codexHome()
+		if err != nil {
+			return nil, err
+		}
+	}
 	prior := effective(cs, p.Head.SHA, 0)
 	return &grant{Target: t, Identity: id, Trusted: users, Head: p.Head.SHA, Spec: o.Spec, SpecDigest: bodyDigest(spec), RulesDigest: rulesDigest(rules, o.Evidence, o.CommentOnly), Evidence: o.Evidence,
-		CommentOnly: o.CommentOnly, From: o.From, Model: o.Model, Effort: o.Effort, Check: o.Check, PriorID: prior.ID, PriorAuthor: prior.Author, PriorDigest: bodyDigest(prior.Body)}, nil
+		CommentOnly: o.CommentOnly, NotifyHome: notifyHome, From: o.From, Model: o.Model, Effort: o.Effort, Check: o.Check, PriorID: prior.ID, PriorAuthor: prior.Author, PriorDigest: bodyDigest(prior.Body)}, nil
 }
 
 func (a *githubAPI) scan(t pullTarget, p pullDetails, users []account) ([]comment, error) {

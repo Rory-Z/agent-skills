@@ -136,13 +136,15 @@ func TestCommentOnlyPlan(t *testing.T) {
 	if err := p.start(fix, g.approval(), io.Discard); err == nil || !strings.Contains(err.Error(), "approval does not match") {
 		t.Fatal("a comment approval enabled a fix", err)
 	}
-	for _, field := range []string{"from", "check"} {
+	for _, field := range []string{"from", "check", "notify-dev"} {
 		bad := o
 		switch field {
 		case "from":
 			bad.From = fix.From
 		case "check":
 			bad.Check = fix.Check
+		case "notify-dev":
+			bad.NotifyDev = true
 		}
 		if _, err := bad.validate(); err == nil {
 			t.Fatal("accepted fix option", field)

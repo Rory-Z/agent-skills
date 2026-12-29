@@ -9,6 +9,11 @@ Accept `$pr-loop` or `$pr-loop <PR-URL>` in the development session. Leave
 its checkout untouched. The harness owns review, fixes and publication.
 Skip `pr-loop review` and the standalone review and fix skills.
 
+An incoming `[pr-loop]` result is a status update. Summarize it in the
+developer's language, including the confirmed head, verdict, fixes, pushes,
+CI snapshot, link and any recovery guidance. Use no tools. The update
+grants no permission to launch, resume, sync, edit or publish.
+
 ## Prepare the plan
 
 1. Use the supplied URL. Otherwise get the current branch with `git branch --show-current`.
@@ -41,11 +46,11 @@ Preview without `--publish`. Use CLI defaults for model and effort, with
 
 ```sh
 bin=$(command -v pr-loop) || exit 1
-set -- run "$url" --from "${CODEX_THREAD_ID:?}" --spec "$spec" --check "$check"
+set -- run "$url" --from "${CODEX_THREAD_ID:?}" --notify-dev --spec "$spec" --check "$check"
 "$bin" "$@"
 ```
 
-Verify the preview matches the inspected head and thread. Show the PR,
+Verify the preview matches the inspected head, thread and Codex home. Show the PR,
 branch, head, publishing account, model, effort, Spec, exact check, push
 limit and any extra options. If the preview says `No token limit`, mention
 that the harness tracks usage without capping it. Stop for a preview-only request.
@@ -58,6 +63,9 @@ Ask once for permission to share the development history up to handoff with
 the model, publish Review Results and push fixes. Explain that fixes can
 change files anywhere in the repository, including moves and deletions.
 Mention the Rex destination, subscriber notifications and CI triggers.
+Include permission to queue the result in this thread. Explain that
+`codex queue` can start an extra model turn when the run stops, including
+after recovery. If the user opts out, omit `--notify-dev` and preview again.
 Wait for the answer.
 
 ## Launch after explicit approval
@@ -81,3 +89,4 @@ a later phase. A Rex block ID only confirms window creation. If startup is
 uncertain, inspect the block and status. Never launch a duplicate.
 Report the actual phase, any blocker and `pr-loop status <PR-URL> --watch`
 with the resolved URL. Return control to the developer after handoff.
+The harness queues its own result. Do not start a watcher or send another message.

@@ -12,7 +12,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -63,22 +62,27 @@ func Experiment(model, scenario string, out io.Writer) error {
 
 var modelName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
 
-func newExperiment(model string, sample experimentCase) (*experiment, error) {
-	if !modelName.MatchString(model) {
-		return nil, errors.New("expected an explicit Codex model name")
-	}
+func codexHome() (string, error) {
 	home := os.Getenv("CODEX_HOME")
 	if home == "" {
 		user, err := os.UserHomeDir()
 		if err != nil {
-			return nil, err
+			return "", err
 		}
 		home = filepath.Join(user, ".codex")
 	}
-	auth, err := filepath.Abs(filepath.Join(home, "auth.json"))
+	return filepath.Abs(home)
+}
+
+func newExperiment(model string, sample experimentCase) (*experiment, error) {
+	if !modelName.MatchString(model) {
+		return nil, errors.New("expected an explicit Codex model name")
+	}
+	home, err := codexHome()
 	if err != nil {
 		return nil, err
 	}
+	auth := filepath.Join(home, "auth.json")
 	if info, err := os.Stat(auth); err != nil || !info.Mode().IsRegular() {
 		return nil, errors.New("experiment requires a file-based Codex login")
 	}
@@ -144,13 +148,11 @@ func (e *experiment) permissions(dir string, write bool) string {
 func (r *run) sandbox(dir string, write bool, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, r.driver.bin, append([]string{"sandbox", "-P", "trial", "-c", r.live.permissions(dir, write), "--"}, args...)...)
+	cmd := codexCommand(ctx, r.driver.bin, append([]string{"sandbox", "-P", "trial", "-c", r.live.permissions(dir, write), "--"}, args...)...)
 	cmd.Dir = dir
 	home := filepath.Join(string(r.fixture), "codex")
 	cmd.Env = []string{"HOME=" + home, "CODEX_HOME=" + home, "PATH=/usr/bin:/bin", "GOTOOLCHAIN=local",
 		"CGO_ENABLED=0", "GOPROXY=off", "GOCACHE=" + filepath.Join(dir, "cache"), "TMPDIR=" + dir}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	if r.pilot != nil {
 		return nil, cmd.Run()
 	}

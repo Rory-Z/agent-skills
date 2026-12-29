@@ -19,11 +19,12 @@ const usage = `pr-loop review reads GitHub and prints a local report. It never p
   pr-loop run <PR-URL> --comment-only [--model <model>] [--effort <level>] --spec <repo-path>
               [--evidence kubernetes-rendered] [--trusted-reviewer <login>] [--publish <plan-digest>]
   pr-loop run <PR-URL> --from <session-id> [--model <model>] [--effort <level>] --spec <repo-path>
-              --check <command> [--evidence kubernetes-rendered]
+              --check <command> [--notify-dev] [--evidence kubernetes-rendered]
               [--trusted-reviewer <login>] [--publish <plan-digest>]
     Preview by default. Repeat --trusted-reviewer to add reviewers.
     --publish with --comment-only authorizes one Review Result and no fixes or pushes.
     Without --comment-only, --publish can push fixes across the repository to the approved branch.
+    --notify-dev queues the final summary in the --from session and can start a model turn.
     review and run read model and effort from ~/.config/pr-loop/config.yaml (or $XDG_CONFIG_HOME/pr-loop/config.yaml).
     Flags override these settings. A model is required. Effort defaults to low. Resume uses the saved plan.
   pr-loop status [<PR-URL>] [--watch]  Read local progress without a GitHub login
@@ -77,6 +78,7 @@ func main() {
 		flags := flag.NewFlagSet("run", flag.ExitOnError)
 		flags.BoolVar(&opts.CommentOnly, "comment-only", false, "publish at most one Review Result, without any fix or push")
 		flags.StringVar(&opts.From, "from", "", "development session UUID")
+		flags.BoolVar(&opts.NotifyDev, "notify-dev", false, "queue the outcome in the --from session")
 		if err = modelFlags(flags, &opts.Model, &opts.Effort); err != nil {
 			break
 		}

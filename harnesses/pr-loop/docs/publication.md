@@ -40,7 +40,7 @@ Look for `"CommentOnly":true` and `Maximum 0 pushes`. The authorized
 run reads the diff and head-pinned files through the GitHub API. It
 starts an independent Review Session and can post one top-level comment.
 It requires no push permission, development history or Git checkout.
-It rejects `--from` and `--check`. A request for changes
+It rejects `--from`, `--check` and `--notify-dev`. A request for changes
 ends the run without starting a Fix Session. A separate fix loop can
 act on a comment from a trusted publisher. Stop any such loop before
 a comment-only trial.
@@ -200,6 +200,29 @@ A Rex block ID only confirms block creation. Check status for `reviewing`
 in comment-only mode. With fixes, wait for `handed-off` or a later phase
 before treating the fork as complete. Check status before launching
 anything again. Do not run standalone loops against the same PR.
+
+## Return the result to Codex
+
+The [`$pr-loop` skill](../../../skills/pr-loop/SKILL.md) adds `--notify-dev`
+to the full plan. Direct CLI runs default to no message. The preview binds
+delivery to the `--from` UUID and the original `CODEX_HOME`. Recovery uses
+that destination even from a different terminal.
+
+After saving `done`, `blocked` or an unconfirmed write, the harness uses
+[`codex queue`](https://learn.chatgpt.com/docs/developer-commands#codex-queue)
+to send a short snapshot. It includes the last confirmed head, review,
+fix and push counts, CI at exit and a link. It omits findings, raw errors
+and the approved check. Recovery guidance grants no permission to act.
+
+The message can start an extra turn using the development session's model.
+That usage is separate from the harness token count. A busy thread processes
+the message after its current turn. A loaded thread can process it after
+the terminal closes. The harness never forces an unloaded thread to resume.
+
+Delivery is best effort. The run records the attempt before enqueueing.
+Repeated recovery of the same pending write sends no duplicate. A new
+outcome can send another summary. A crash or queue failure can leave a
+message undelivered. Check Rex or `pr-loop status` for the saved outcome.
 
 ## Observe a run
 

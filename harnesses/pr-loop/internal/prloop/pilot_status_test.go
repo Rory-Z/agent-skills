@@ -34,6 +34,22 @@ func TestPreviewAndLocalStatus(t *testing.T) {
 		t.Fatal(err, out.String())
 	}
 	changed := o
+	changed.NotifyDev = true
+	t.Setenv("CODEX_HOME", t.TempDir())
+	if err := p.start(changed, g.approval(), io.Discard); err == nil || !strings.Contains(err.Error(), "approval does not match") {
+		t.Fatal("added notification without approval", err)
+	}
+	out.Reset()
+	if err := p.start(changed, "", &out); err != nil || !strings.Contains(out.String(), "codex queue") ||
+		!strings.Contains(out.String(), "additional tokens") || !strings.Contains(out.String(), os.Getenv("CODEX_HOME")) {
+		t.Fatal(err, out.String())
+	}
+	_, notificationDigest, _ := strings.Cut(out.String(), "--publish ")
+	t.Setenv("CODEX_HOME", t.TempDir())
+	if err := p.start(changed, strings.TrimSpace(notificationDigest), io.Discard); err == nil || !strings.Contains(err.Error(), "approval does not match") {
+		t.Fatal("redirected the notification without approval", err)
+	}
+	changed = o
 	changed.Effort = "high"
 	if err := p.start(changed, g.approval(), io.Discard); err == nil || !strings.Contains(err.Error(), "approval does not match") || f.posts != 0 {
 		t.Fatal("changed effort kept its approval", err)
@@ -150,6 +166,7 @@ func TestBlockedRunGuidance(t *testing.T) {
 
 func TestPreviewCommand(t *testing.T) {
 	o := pilotOptions()
+	o.NotifyDev = true
 	o.Check = `grep -q 'timeout: 30' "$file" && echo $(printf changed)`
 	o.Trusted, o.Evidence, o.Effort = []string{"second"}, renderArtifact, "high"
 	g, err := testService(t).api.plan(o, "rules")
@@ -158,7 +175,7 @@ func TestPreviewCommand(t *testing.T) {
 	}
 	// Capture the shell arguments without running pr-loop or the check.
 	got, err := exec.Command("/bin/sh", "-c", `set -- `+g.previewCommand()+`; printf '%s\n' "$@"`).Output()
-	want := []string{"pr-loop", "run", prURL, "--from", o.From, "--model", o.Model, "--effort", "high", "--spec", o.Spec,
+	want := []string{"pr-loop", "run", prURL, "--from", o.From, "--notify-dev", "--model", o.Model, "--effort", "high", "--spec", o.Spec,
 		"--check", o.Check, "--evidence", renderArtifact, "--trusted-reviewer", "second"}
 	if err != nil || !slices.Equal(strings.Split(strings.TrimSpace(string(got)), "\n"), want) {
 		t.Fatal(err, string(got))
