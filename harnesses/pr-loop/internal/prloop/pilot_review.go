@@ -39,7 +39,7 @@ func pilotRules() (string, error) {
 	if err != nil || reviewCriteria == "" || gates == "" || fixGates == "" || inspection == "" {
 		return "", errors.New("missing review contract or installed prune-tests inspection rules")
 	}
-	return reviewCriteria + "\n\n" + gates + "\n\nInspect tests only. Apply these prune-tests criteria without editing anything:\n" + inspection, nil
+	return reviewCriteria + "\n\n" + gates + "\n\nApply the following test inspection rules directly. No external skill is needed. Recommend changes without editing files.\n" + inspection, nil
 }
 
 var assessmentSchema = `{
@@ -70,7 +70,7 @@ func rulesDigest(rules, evidence string, commentOnly bool) string {
 		values = append(values, reuseInstructions, remainingInstructions, suppliedInstructions, refreshInstructions, maxContextFiles, checkPath)
 	}
 	if evidence != "" {
-		values = append(values, evidence, verificationInstructions, reviewEvidenceInstructions, fixEvidenceInstructions, maxVerificationBytes, maxArchiveBytes, renderWait, renderPoll)
+		values = append(values, evidence, verificationInstructions, reviewEvidenceInstructions, fixEvidenceInstructions, maxVerificationBytes, maxArchiveBytes, maxOverlayBytes, renderWait, renderPoll)
 	}
 	config, _ := json.Marshal(values)
 	return bodyDigest(string(config))
@@ -238,13 +238,16 @@ func (r *run) assess(head, diff string) (string, string, error) {
 		input["previous_blockers"] = r.previousBlockers
 	}
 	data, _ := json.Marshal(input)
+	if len(data) > maxInitialBytes {
+		return "", "", fmt.Errorf("initial review exceeds %d KiB", maxInitialBytes>>10)
+	}
 	instructions := r.pilot.rules + assessInstructions
 	var evidenceRules string
 	s := &r.state.Sessions
 	previous := r.state.Context
 	if g.Evidence != "" {
 		// A new head must never inherit an older render, even on fallback.
-		budget := maxReviewBytes - len(data) - len(`,"verification":`) - maxContextBytes
+		budget := maxInitialBytes - len(data) - len(`,"verification":`)
 		if err := r.collectEvidence(&source, p, lines, budget); err != nil {
 			return "", "", err
 		}
@@ -282,6 +285,9 @@ func (r *run) assess(head, diff string) (string, string, error) {
 		}
 	}
 	remaining := maxReviewBytes - len(data)
+	if remaining < 0 {
+		return "", "", fmt.Errorf("complete review exceeds %d KiB", maxReviewBytes>>10)
+	}
 	var useHistory bool
 	if reuse && s.Review != "" {
 		data, useHistory = previous.compact(input, extra, data)
@@ -290,9 +296,6 @@ func (r *run) assess(head, diff string) (string, string, error) {
 		instructions += reuseInstructions
 	} else if s.Review != "" {
 		instructions += refreshInstructions
-	}
-	if remaining < 0 {
-		return "", "", errors.New("complete review exceeds 192 KiB")
 	}
 	check := func() error {
 		if g.Evidence == "" {

@@ -69,7 +69,7 @@ configuration files.
 
 The reviewer can finish immediately. If the diff omits a caller,
 configuration or repository rule needed for a decision, the reviewer
-can request one batch of up to four files totaling at most 32 KiB.
+can request one batch of up to four files totaling at most 256 KiB.
 It chooses paths and gives a reason for each. The harness reads the Git tree
 at the original head SHA on demand. It validates every
 path, mode and size before fetching the files. It accepts regular UTF-8
@@ -87,7 +87,7 @@ verdict.
 If no file fits, the command exits with code 1 and no report. The same
 applies to a duplicate or malformed request, a missing or invalid file,
 a truncated tree, a failed integrity check, an encoded snapshot over
-192 KiB or a second batch request.
+448 KiB or a second batch request.
 
 The harness resumes the same read-only session with just the new data.
 The reviewer can cite these files to support a finding. Each finding must
@@ -105,8 +105,8 @@ A changed base, head, branch, PR description or
 state invalidates the result. It checks file counts, additions, deletions
 and hunk lengths. A pure rename has labels for its old and new paths.
 Either label covers that file. The harness rejects other missing text hunks
-(including binary and mode-only changes) and combined title, scope, diff, CI summary and additional files
-over 192 KiB.
+(including binary and mode-only changes). The title, scope, diff and CI
+summary share a 192 KiB limit. Requested files have their own allowance.
 It never sends a partial review to the model.
 
 Standard output is one JSON object containing the URL, revisions,

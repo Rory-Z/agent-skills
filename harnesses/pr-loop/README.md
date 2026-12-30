@@ -47,7 +47,7 @@ body, run `pr-loop review "$url" | jq -r .body`.
 To post a Review Result, [preview a comment-only run](docs/publication.md#review-and-comment-once).
 
 If the diff leaves a question open, the reviewer can request one batch
-of up to four files (32 KiB total) from the reviewed commit. For example,
+of up to four files (256 KiB total) from the reviewed commit. For example,
 it can check a caller outside the diff. Only a request adds a second model turn.
 Both `run` modes support the same requests.
 

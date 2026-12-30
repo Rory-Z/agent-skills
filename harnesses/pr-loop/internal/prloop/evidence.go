@@ -13,6 +13,7 @@ import (
 const (
 	renderArtifact           = "kubernetes-rendered"
 	maxArchiveBytes          = 16 << 20
+	maxOverlayBytes          = 32 << 10
 	maxVerificationBytes     = 4 << 10
 	verificationInstructions = "Verification compares only the listed fields in the rendered head with the inline patch. Check the scope independently of CI success. Do not infer the base render or live behavior.\n"
 )
@@ -301,9 +302,9 @@ func (f *reviewFiles) renderEvidence(p prInfo, lines map[int]changedLine, budget
 	readTogether(func() {
 		archive, zipErr = f.get(fmt.Sprintf("%s/actions/artifacts/%d/zip", f.root, a.ID), "raw")
 	}, func() {
-		before, baseErr = base.contextFiles("", maxContextBytes, request)
+		before, baseErr = base.contextFiles("", maxOverlayBytes, request)
 	}, func() {
-		after, headErr = f.contextFiles("", maxContextBytes, request)
+		after, headErr = f.contextFiles("", maxOverlayBytes, request)
 	})
 	if zipErr != nil || len(archive) != a.Size || "sha256:"+bodyDigest(archive) != a.Digest {
 		return skip("missing artifact or digest mismatch")

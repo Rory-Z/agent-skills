@@ -62,7 +62,7 @@ func TestNearbyPaths(t *testing.T) {
 		return contextEntry{name, "100644", "blob", strings.Repeat("c", 40), 12}
 	}
 	link, large := blob("env/link.hcl"), blob("env/large.yaml")
-	link.Mode, large.Size = "120000", 32<<10+1
+	link.Mode, large.Size = "120000", maxContextBytes+1
 	tree := contextTree{
 		blob("env/config.yaml"), blob("env/root.hcl"), blob("env/cloud/main.hcl"),
 		blob("env/secrets.yaml"), blob("env/private key.json"), blob("env/.local/config.yaml"),
@@ -125,6 +125,13 @@ func TestContextReview(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := openPR()
+			caller := "page(nil)"
+			if tc.first == mixedRequest {
+				// A caller near the end of a large file must remain citable.
+				caller = strings.Repeat("// case\n", 30<<10) + caller
+			}
+			excluded := contextExclusions{1: "sensitive filename", 3: "unsupported extension",
+				4: fmt.Sprintf("requires 65536 bytes, %d available", maxContextBytes-len(caller))}
 			sha := strings.Repeat("f", 40)
 			turns, reads, metadata := 0, 0, 0
 			get := getGitHub(func(endpoint, media string) (string, error) {
@@ -142,11 +149,11 @@ func TestContextReview(t *testing.T) {
 				case "repos/demo/project/git/trees/" + p.Head.SHA + "?recursive=1":
 					reads++
 					return `{"tree":[
-						{"path":"cmd/caller.go","type":"blob","mode":"100644","sha":"` + sha + `","size":9},
+						{"path":"cmd/caller.go","type":"blob","mode":"100644","sha":"` + sha + `","size":` + fmt.Sprint(len(caller)) + `},
 						{"path":"tests/large.sh","type":"blob","mode":"100755","sha":"` + strings.Repeat("a", 40) + `","size":65536}]}`, nil
 				case "repos/demo/project/contents/cmd/caller.go?ref=" + p.Head.SHA:
 					reads++
-					data, _ = json.Marshal(map[string]any{"path": "cmd/caller.go", "type": "file", "encoding": "base64", "content": []byte("page(nil)"), "size": 9, "sha": sha})
+					data, _ = json.Marshal(map[string]any{"path": "cmd/caller.go", "type": "file", "encoding": "base64", "content": []byte(caller), "size": len(caller), "sha": sha})
 				default:
 					t.Fatal(endpoint)
 				}
@@ -160,13 +167,14 @@ func TestContextReview(t *testing.T) {
 					}
 					return tc.first, nil
 				}
-				if turns != 2 || strings.Contains(prompt, "diff --git") || !strings.Contains(prompt, `"cmd/caller.go":"page(nil)"`) || !strings.Contains(prompt, p.Head.SHA) {
-					t.Fatal(prompt)
+				var more contextSupplement
+				if turns != 2 || strings.Contains(prompt, "diff --git") ||
+					json.Unmarshal([]byte(strings.TrimPrefix(prompt, finishInstructions)), &more) != nil ||
+					more.Files["cmd/caller.go"] != caller || more.Head != p.Head.SHA {
+					t.Fatal("missing caller or unexpected snapshot")
 				}
-				if tc.first == mixedRequest && (!strings.Contains(prompt, `"1":"sensitive filename"`) ||
-					!strings.Contains(prompt, `"3":"unsupported extension"`) || strings.Contains(prompt, "secret-mount.yaml") ||
-					!strings.Contains(prompt, `"4":"requires 65536 bytes, 32759 available"`)) {
-					t.Fatal("missing or unsafe exclusion notice", prompt)
+				if tc.first == mixedRequest && (!maps.Equal(more.Unavailable, excluded) || strings.Contains(prompt, "secret-mount.yaml")) {
+					t.Fatal("missing or unsafe exclusion notice")
 				}
 				return tc.second, nil
 			})
@@ -174,7 +182,7 @@ func TestContextReview(t *testing.T) {
 				t.Fatal(a, err, turns, reads)
 			}
 			if tc.first == mixedRequest && (len(a.Context) != 4 || a.Context[1].Path != "cmd/caller.go" ||
-				!maps.Equal(a.Unavailable, contextExclusions{1: "sensitive filename", 3: "unsupported extension", 4: "requires 65536 bytes, 32759 available"})) {
+				!maps.Equal(a.Unavailable, excluded)) {
 				t.Fatal(a.Context, a.Unavailable)
 			}
 			if tc.verdict == "changes-requested" && tc.first == requestCaller && (len(a.Context) != 1 || a.Context[0].Path != "cmd/caller.go") {
@@ -263,8 +271,9 @@ func TestOptionalContextBudget(t *testing.T) {
 		t.Fatal(err, reads, more.Unavailable)
 	}
 	reads = nil
+	want := fmt.Sprintf("requires %d bytes, %d available", maxContextBytes+1, maxContextBytes)
 	if _, err := source.supplement("", maxReviewBytes, nil, requests[1:2]); err == nil ||
-		!strings.Contains(err.Error(), "32769") || !strings.Contains(err.Error(), "32768") || len(reads) != 0 {
+		!strings.Contains(err.Error(), want) || len(reads) != 0 {
 		t.Fatal("expected an actionable size error before any blob read", err, reads)
 	}
 	if _, err := source.contextFiles("", maxReviewBytes, requests); err == nil || len(reads) != 0 {
@@ -300,7 +309,7 @@ func TestContextFiles(t *testing.T) {
 	}{
 		{"both", tree, 6, 2},
 		{"remaining budget", tree, 5, 0},
-		{"batch cap", strings.ReplaceAll(tree, `"size":3`, `"size":17000`), 192 * 1024, 0},
+		{"batch cap", strings.ReplaceAll(tree, `"size":3`, fmt.Sprintf(`"size":%d`, maxContextBytes/2+1)), maxReviewBytes, 0},
 		{"missing", strings.Replace(tree, "b.md", "x.md", 1), 6, 0},
 		{"symlink", strings.Replace(tree, "100755", "120000", 1), 6, 0},
 		{"truncated", strings.Replace(tree, `{"tree"`, `{"truncated":true,"tree"`, 1), 6, 0},

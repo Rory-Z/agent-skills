@@ -230,10 +230,10 @@ func TestEvidenceFallbackAndBudget(t *testing.T) {
 		left                    int
 		expired, used, complete bool
 	}{
-		{"verified with supplement", maxReviewBytes / 2, false, true, true},
-		{"expired with supplement", maxReviewBytes / 2, true, false, true},
-		{"summary too large", 1, false, false, false},
-		{"no room for duplicate input", len(testHead) + 128, false, true, false},
+		{"verified with supplement", maxInitialBytes / 2, false, true, true},
+		{"expired with supplement", maxInitialBytes / 2, true, false, true},
+		{"summary too large, supplement still fits", 1, false, false, true},
+		{"initial input too large", -1, false, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := demoEvidence(t)
@@ -245,7 +245,7 @@ func TestEvidenceFallbackAndBudget(t *testing.T) {
 			if err := json.Unmarshal([]byte(m["pulls/7"]), &p); err != nil {
 				t.Fatal(err)
 			}
-			p.Body = strings.Repeat("x", maxReviewBytes-len(renderDiff)-len(p.Title)-tc.left)
+			p.Body = strings.Repeat("x", maxInitialBytes-len(renderDiff)-len(p.Title)-tc.left)
 			pr, err := json.Marshal(p)
 			if err != nil {
 				t.Fatal(err)
@@ -270,7 +270,7 @@ func TestEvidenceFallbackAndBudget(t *testing.T) {
 				if err != nil || turns != 2 || len(a.Context) != 1 || a.Verdict != "pass" {
 					t.Fatal(a, err)
 				}
-			} else if err == nil || !strings.Contains(err.Error(), "budget") || turns != 1 || a.Verdict != "" {
+			} else if err == nil || !strings.Contains(err.Error(), "review input exceeds") || turns != 0 || a.Verdict != "" {
 				t.Fatal(turns, a, err)
 			}
 			if e.Used != tc.used || tc.expired && e.Reason != "expired artifact" {

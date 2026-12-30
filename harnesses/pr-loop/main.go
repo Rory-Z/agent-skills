@@ -15,7 +15,7 @@ const usage = `pr-loop review reads GitHub and prints a local report. It never p
   pr-loop review <PR-URL> [--model <model>] [--effort <level>] [--spec <repo-path>] [--merged]
                  [--evidence kubernetes-rendered]
     Terminal progress goes to stderr. The local JSON report goes to stdout.
-    The reviewer can request up to four files (32 KiB total) from the reviewed commit in one batch.
+    The reviewer can request up to four files (256 KiB total) from the reviewed commit in one batch.
   pr-loop run <PR-URL> --comment-only [--model <model>] [--effort <level>] --spec <repo-path>
               [--evidence kubernetes-rendered] [--trusted-reviewer <login>] [--publish <plan-digest>]
   pr-loop run <PR-URL> --from <session-id> [--model <model>] [--effort <level>] --spec <repo-path>

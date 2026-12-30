@@ -23,7 +23,7 @@ type snapshotReplay struct {
 }
 
 func (s snapshotReplay) checkDiff(diff string) error {
-	if len(diff)+len(s.PR.Body)+len(s.PR.Title) > 192*1024 || !utf8.ValidString(diff) {
+	if len(diff)+len(s.PR.Body)+len(s.PR.Title) > maxInitialBytes || !utf8.ValidString(diff) {
 		return errors.New("invalid snapshot diff")
 	}
 	_, locations, err := numberChanges(diff, s.PR)

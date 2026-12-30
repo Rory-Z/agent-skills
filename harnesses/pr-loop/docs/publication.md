@@ -304,10 +304,11 @@ and repository for sensitive data before handoff.
 
 Both plans start with the title, PR description, complete numbered text
 diff, Spec and applicable repository documents. The reviewer can request
-one batch of up to four files (32 KiB total). It receives no development
+one batch of up to four files (256 KiB total). It receives no development
 history or PR conversation. The Spec and repository documents each have
-a 64 KiB budget. The review snapshot has a 192 KiB budget. Unsupported
-or incomplete diffs stop the run.
+a 64 KiB budget. The initial review has a 192 KiB limit. The complete
+snapshot, including JSON encoding and requested files, is limited to
+448 KiB. Unsupported or incomplete diffs stop the run.
 
 Each review reads one tree at its exact head. Comment-only runs use the
 GitHub API. Full runs read the private Git object database, including for
@@ -354,7 +355,7 @@ session no longer match. The same checks apply on `resume`.
   snapshot and the current contents of the validated files up front.
   CI evidence is collected separately for this head.
 
-Validated files count toward the same four-file and 32 KiB limits.
+Validated files count toward the same four-file and 256 KiB limits.
 The reviewer can request other files once within the remaining allowance.
 If an essential file is still missing, the reviewer should return
 `blocked`. Omitting repeated text never increases the snapshot budget.
