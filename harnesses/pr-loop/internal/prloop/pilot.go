@@ -83,7 +83,7 @@ func (p *pilot) start(opts RunOptions, approval string, out io.Writer) error {
 		if g.CommentOnly {
 			fmt.Fprintln(out, "Preview only. Comment-only publication sends review data including nearby file names to Codex and posts at most one Review Result. No development history, fixes, commits or pushes.")
 		} else {
-			if _, err := fmt.Fprintln(out, "Preview only. The run shares review data and development history with Codex in separate sessions and posts Review Results. To fix blocking findings it may add, edit, move or delete regular files across the repository and push to the PR branch. Protected paths are excluded.",
+			if _, err := fmt.Fprintln(out, "Preview only. The run shares review data and development history with Codex in separate sessions and posts Review Results. It may push fixes for blocking findings to the PR branch. Fixes can add, edit, move or delete regular text files across the repository, including CI workflows, repository instructions and the Spec.",
 				"Validation runs /bin/sh -ec with "+checkPath+"."); err != nil {
 				return err
 			}

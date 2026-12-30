@@ -60,9 +60,9 @@ the harness in a separate Rex window. To inspect the plan without launching,
 ask for a preview only.
 
 The Fix Session inherits development history. The harness can publish Review
-Results and push fixes across the repository, including file additions, moves
-and deletions outside the original diff. Pushes can trigger CI. Follow progress
-with `pr-loop status <PR-URL> --watch`. By default the skill includes
+Results and push fixes outside the original diff. These can include changes
+to CI workflows, repository instructions and the Spec. Pushes can trigger CI.
+Follow progress with `pr-loop status <PR-URL> --watch`. By default the skill includes
 [`--notify-dev`](../harnesses/pr-loop/docs/publication.md#return-the-result-to-codex)
 to return the summary to this session. This can start an additional model
 turn. Request Rex-only output when invoking the skill to skip this message.

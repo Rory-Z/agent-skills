@@ -92,9 +92,11 @@ func (g grant) validSessions(s Sessions) bool {
 
 var pilotPath = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_./-]*$`)
 
+var repositoryPath = regexp.MustCompile(`^[a-zA-Z0-9_./-]+$`)
+
 func validPath(s string) bool {
-	return len(s) <= 512 && fs.ValidPath(s) && pilotPath.MatchString(s) &&
-		!strings.Contains(s, "/.") && !sensitivePath.MatchString(s)
+	return len(s) <= 512 && s != "." && fs.ValidPath(s) && repositoryPath.MatchString(s) &&
+		!strings.Contains("/"+strings.ToLower(s)+"/", "/.git/")
 }
 
 func (o RunOptions) validate() (pullTarget, error) {

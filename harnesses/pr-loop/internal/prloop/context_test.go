@@ -36,7 +36,7 @@ func TestLocalReviewFiles(t *testing.T) {
 	source := reviewFiles{head: mustGit(t, dir, "rev-parse", "HEAD"), dir: dir}
 	write("app/root.hcl", "timeout = 0\n")
 	write("app/AGENTS.md", "Uncommitted instructions")
-	g := &grant{Spec: "spec.md", SpecDigest: bodyDigest(sampleSpec)}
+	g := &grant{Head: source.head, Spec: "spec.md", SpecDigest: bodyDigest(sampleSpec)}
 	lines := map[int]changedLine{1: {path: "app/main.hcl"}}
 	spec, docs, err := source.documents(g, lines)
 	if err != nil || spec != sampleSpec || docs["app/AGENTS.md"] != "Follow the parent config." {

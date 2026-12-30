@@ -72,11 +72,11 @@ set -- run "$url" --from "$dev" --model YOUR_MODEL \
 - Only the current run's confirmed `changes-requested` result can start a
   fix. Encourage refactoring across files when it simplifies the fix within
   the requested scope. Advisories and a `blocked` verdict never authorize edits.
-- Fixes can add, edit, move or delete regular text files. Existing files
-  must retain their mode. The harness checks both paths of a move. It
-  rejects links, submodules, ignored files and changes to protected paths.
-  These include the Spec, repository instructions, hidden paths such as
-  `.github/workflows` and sensitive names such as `server.json.vault`.
+- Fixes can add, edit, move or delete regular text files anywhere in the
+  repository, including `.github/workflows`, the Spec and repository
+  instructions. A filename such as `.env` does not prevent a fix.
+  Existing files must retain their mode. The harness checks both paths
+  of a move and rejects links, submodules, ignored files and Git metadata.
   [Fix paths](../internal/prloop/grant.go) use ASCII letters, digits,
   underscores, slashes, dots and hyphens. The [tree checks](../internal/prloop/pilot_commit.go)
   also reject binary patches, invalid UTF-8 and apparent `sk-` API keys.
@@ -310,10 +310,12 @@ a 64 KiB budget. The initial review has a 192 KiB limit. The complete
 snapshot, including JSON encoding and requested files, is limited to
 448 KiB. Unsupported or incomplete diffs stop the run.
 
-Each review reads one tree at its exact head. Comment-only runs use the
-GitHub API. Full runs read the private Git object database, including for
-follow-up requests. Neither reads the developer's working files. A new
-head starts a fresh lookup. Both plans apply the same
+Each review reads the Spec at the run's starting commit. It checks changes
+to that file against the original requirements, even if the fix moved or
+deleted it. Repository instructions and supplemental files come from the
+current head. Comment-only runs use the GitHub API. Full runs read the
+private Git object database. Neither reads the developer's working files.
+Both plans apply the same
 [path, mode and size checks](../internal/prloop/context.go).
 
 For [mixed file requests](guide.md#review-a-github-pr-without-publishing),
@@ -408,9 +410,7 @@ pr-loop status "$url"
    head. Follow the Review Result link for details. A stop before the
    first result on a new head can leave no findings for that head.
    `Fix Session reported BLOCKED` means the session finished but could
-   not resolve all findings. Its turn and tokens still count. A location
-   marked `protected from automatic edits` can be reviewed. If it needs a
-   direct edit, make that change outside the harness before starting over.
+   not resolve all findings. Its turn and tokens still count.
 2. If the output lists a work directory, inspect it before starting over.
    Set `work` to that path and run `git -C "$work" status --short` and
    `git -C "$work" diff HEAD`. An edit can still be untested. A new run

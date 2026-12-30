@@ -19,17 +19,17 @@ import (
 
 // Two calls cross the former token threshold before fixing or recovery.
 const pilotCallTokens = 200_000
+const workflowFile = ".github/workflows/production-release.yaml"
 
 // Use the installed CLI for all sessions and edits. The only Responses
 // server seen by this test runs on loopback with synthetic inputs.
 func pilotCLI(t *testing.T) (*pilotLab, RunOptions) {
-	l := newPilotLab(t)
-	l.pr.Body = strings.Repeat("Keep the timeout in seconds. ", 20)
-	return pilotCLIWith(t, l)
+	return pilotCLIWith(t, newPilotLab(t))
 }
 
 func pilotCLIWith(t *testing.T, l *pilotLab) (*pilotLab, RunOptions) {
 	t.Helper()
+	l.pr.Body = strings.Repeat("Keep the timeout in seconds. ", 20)
 	source := fixture(t.TempDir())
 	if err := source.init(false); err != nil {
 		t.Fatal(err)
@@ -69,6 +69,11 @@ func pilotCLIWith(t *testing.T, l *pilotLab) (*pilotLab, RunOptions) {
 		defaults := "defaults.yaml"
 		command := `test "$(cat timeout-seconds.txt)" = 0 && printf '30\n' > timeout-seconds.txt`
 		fixed := strings.Contains(text, "2 +30")
+		if strings.Contains(text, workflowFile) {
+			defaults = filepath.Join(filepath.Dir(workflowFile), defaults)
+			command = "sed -i 's/TIMEOUT_SECONDS: 0/TIMEOUT_SECONDS: 30/' " + workflowFile
+			fixed = strings.Contains(text, "2 +  TIMEOUT_SECONDS: 30")
+		}
 		if (review || fix) && strings.Contains(text, overlayFile) {
 			defaults = filepath.Join(filepath.Dir(overlayFile), defaults)
 			command = "sed -i 's/timeout: 0/timeout: 30/' " + overlayFile
@@ -89,7 +94,7 @@ func pilotCLIWith(t *testing.T, l *pilotLab) (*pilotLab, RunOptions) {
 			t.Error("crossed a session or publication boundary")
 		}
 		if review {
-			if fixed && strings.Contains(text, "2 +0") && (strings.Count(text, sampleSpec) != 1 || !strings.Contains(text, `"unchanged_from"`)) {
+			if fixed && (strings.Contains(text, "2 +0") || strings.Contains(text, "2 +  TIMEOUT_SECONDS: 0")) && (strings.Count(text, sampleSpec) != 1 || !strings.Contains(text, `"unchanged_from"`)) {
 				t.Error("same-thread review did not reuse its verified scope")
 			}
 			findings := "[]"
@@ -105,7 +110,7 @@ func pilotCLIWith(t *testing.T, l *pilotLab) (*pilotLab, RunOptions) {
 				!strings.Contains(text, `"unavailable":{"2":"sensitive filename","3":"unsupported extension"}`) {
 				t.Error("missing policy exclusions on review continuation")
 			}
-		} else if fix && strings.Contains(text, ".github/workflows/timeout.yml:") {
+		} else if fix && strings.Contains(text, "config/decline.yaml:") {
 			answer = "BLOCKED\n\nPRIVATE_EXPLANATION"
 		} else if fix {
 			answer = "FIXED"
@@ -177,7 +182,8 @@ if [[ " $* " != *" fork "* ]]; then [[ " $* " == *" --effort high "* ]]; fi
 const fullPilotTokens = 5 * pilotCallTokens
 
 func TestPilotCLI(t *testing.T) {
-	l, o := pilotCLI(t)
+	l, o := pilotCLIWith(t, pilotLabWith(t, workflowFile, "env:\n  TIMEOUT_SECONDS: 10\n", "env:\n  TIMEOUT_SECONDS: 0\n"))
+	o.Check = "grep -qx '  TIMEOUT_SECONDS: 30' " + workflowFile
 	o.NotifyDev = true
 	var out bytes.Buffer
 	if err := l.service.start(o, "", &out); err != nil {
@@ -197,6 +203,9 @@ func TestPilotCLI(t *testing.T) {
 	if err != nil || s.Phase != "done" || s.Review != "pass" || s.CI != "pending" || s.Tokens != fullPilotTokens || l.posts != 2 || l.pushes != 1 || s.Sessions.Reviews != 2 || s.Sessions.Fixes != 1 {
 		t.Fatal(s, err, l.posts, l.pushes, out.String())
 	}
+	if got := mustGit(t, l.remote, "show", "topic:"+workflowFile); got != "env:\n  TIMEOUT_SECONDS: 30" {
+		t.Fatal(got)
+	}
 	if _, err := os.Stat(filepath.Join(l.service.dir, s.Run, "work")); !os.IsNotExist(err) {
 		t.Fatal("expected clean worktree removal after completion", err)
 	}
@@ -214,7 +223,7 @@ func TestPilotCLI(t *testing.T) {
 }
 
 func TestPilotBlockedBeforeEdit(t *testing.T) {
-	l, o := pilotCLIWith(t, pilotLabWith(t, ".github/workflows/timeout.yml", "timeout: 10\n", "timeout: 0\n"))
+	l, o := pilotCLIWith(t, pilotLabWith(t, "config/decline.yaml", "timeout: 10\n", "timeout: 0\n"))
 	p := l.service
 	g, err := p.api.plan(o, p.rules)
 	if err != nil {
@@ -227,7 +236,8 @@ func TestPilotBlockedBeforeEdit(t *testing.T) {
 		s.Sessions.Fixes != 1 || s.Tokens != 2*pilotCallTokens || l.posts != 1 || l.pushes != 0 {
 		t.Fatal(err, readErr, out.String())
 	}
-	if err := ShowStatus(o.URL, false, &out); err != nil || !strings.Contains(out.String(), "protected from automatic edits") ||
+	out.Reset()
+	if err := ShowStatus(o.URL, false, &out); err != nil || !strings.Contains(out.String(), fixBlocked) ||
 		strings.Contains(out.String(), "PRIVATE_EXPLANATION") || mustGit(t, filepath.Join(p.dir, s.Run, "work"), "status", "--porcelain") != "" {
 		t.Fatal(err, out.String())
 	}

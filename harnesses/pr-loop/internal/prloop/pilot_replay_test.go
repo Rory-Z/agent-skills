@@ -24,9 +24,8 @@ func TestReplayPublicationModel(t *testing.T) {
 		snapshotReplay
 		Spec string
 	}
-	if !filepath.IsAbs(path) || readJSON(path, &input) != nil || !validPath(input.Spec) || !validPath(input.Path) ||
-		input.Spec == input.Path || strings.HasSuffix(input.Path, "AGENTS.md") {
-		t.Fatal("expected an absolute snapshot path, Spec and separate permitted repair path")
+	if !filepath.IsAbs(path) || readJSON(path, &input) != nil || !validPath(input.Spec) || input.Spec == input.Path {
+		t.Fatal("expected an absolute snapshot path, Spec and separate repair path")
 	}
 	rules, err := pilotRules()
 	if err != nil {

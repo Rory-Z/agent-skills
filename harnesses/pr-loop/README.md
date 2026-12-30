@@ -102,7 +102,8 @@ real GitHub writes.** With `run <PR-URL> --comment-only`, the harness
 can post one Review Result. It skips development history, fixes and
 pushes. The full plan also authorizes fixes across the repository and
 pushes to the PR branch. Fixes can add, edit, move and delete regular
-files outside the original diff. Check the [protected paths](docs/publication.md#review-and-fix)
+text files outside the original diff, including CI workflows, repository
+instructions and the Spec. Check the [validation rules](docs/publication.md#review-and-fix)
 and test the plan on a disposable PR you control.
 Both plans accept [`--evidence kubernetes-rendered`](docs/publication.md#use-ci-evidence).
 With this option, each confirmed push starts a fresh Review Session

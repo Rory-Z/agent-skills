@@ -227,45 +227,28 @@ func TestCandidateTreeScope(t *testing.T) {
 	if _, err := r.checkTree(s.head, mustGit(t, r.work(), "write-tree")); err == nil {
 		t.Fatal("accepted file mode change")
 	}
-	mustGit(t, r.work(), "update-index", "--chmod=-x", setting)
-	if err := os.WriteFile(filepath.Join(r.work(), "shared/AGENTS.md"), []byte("scope"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	mustGit(t, r.work(), "add", "shared/AGENTS.md")
-	if _, err := r.checkTree(s.head, mustGit(t, r.work(), "write-tree")); err == nil {
-		t.Fatal("accepted changed repository instructions")
-	}
 }
 
-func TestProtectedFixPaths(t *testing.T) {
-	l := newPilotLab(t)
-	r, s := l.start()
-	for _, path := range []string{
-		"spec.md", "src/AGENTS.md", "CONTRIBUTING.md", "CONTEXT.md", "CONTEXT-MAP.md",
-		".github/workflows/test.yml", "src/.env", "Jenkinsfile", "config/secret-prod.yaml",
-		"config/server.json.vault", "id_rsa", "prod.key", "cert.PEM", "config.tfstate",
-	} {
-		file := filepath.Join(r.work(), path)
-		if err := os.MkdirAll(filepath.Dir(file), 0755); err != nil {
+func TestReviewAfterEditingRequirements(t *testing.T) {
+	r, s := newPilotLab(t).start()
+	for _, path := range []string{"spec.md", "AGENTS.md", ".env", "secret-example.yaml"} {
+		if err := os.WriteFile(filepath.Join(r.work(), path), []byte("updated\n"), 0644); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(file, []byte("changed\n"), 0644); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := r.candidate(s.head); err == nil {
-			t.Error("accepted protected path", path)
-		}
-		mustGit(t, r.work(), "add", "--", path)
-		if _, err := r.checkTree(s.head, mustGit(t, r.work(), "write-tree")); err == nil {
-			t.Error("accepted protected path in staged tree", path)
-		}
-		mustGit(t, r.work(), "reset", "--hard", s.head)
 	}
-	if err := os.Rename(filepath.Join(r.work(), "spec.md"), filepath.Join(r.work(), "readme.md")); err != nil {
+	paths, err := r.candidate(s.head)
+	if err != nil || len(paths) != 4 {
+		t.Fatal(paths, err)
+	}
+	mustGit(t, r.work(), append([]string{"add", "--"}, paths...)...)
+	tree := mustGit(t, r.work(), "write-tree")
+	if _, err := r.checkTree(s.head, tree); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.candidate(s.head); err == nil {
-		t.Fatal("moved protected file")
+	source := r.reviewFiles(tree)
+	spec, docs, err := source.documents(r.state.Grant, nil)
+	if err != nil || spec != sampleSpec || docs["AGENTS.md"] != "updated\n" {
+		t.Fatal("expected original requirements and current instructions", err, spec, docs)
 	}
 }
 

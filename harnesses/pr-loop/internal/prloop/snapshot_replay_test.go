@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -43,8 +42,7 @@ func (s snapshotReplay) seed(t *testing.T, f fixture) (experimentCase, string, s
 	t.Helper()
 	base, head := s.PR.Base.SHA, s.PR.Head.SHA
 	if !filepath.IsAbs(s.Repo) || !commitID.MatchString(base) || !commitID.MatchString(head) ||
-		!fs.ValidPath(s.Path) || !regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_./-]*$`).MatchString(s.Path) ||
-		strings.Contains(s.Path, "/.") || s.Line < 1 || strings.TrimSpace(s.PR.Body) == "" ||
+		!validPath(s.Path) || s.Line < 1 || strings.TrimSpace(s.PR.Body) == "" ||
 		strings.ContainsAny(s.Replacement, "\r\n\x00") || strings.TrimSpace(s.Replacement) == "" {
 		t.Fatal("invalid local snapshot or line replacement")
 	}
@@ -78,7 +76,7 @@ func (s snapshotReplay) seed(t *testing.T, f fixture) (experimentCase, string, s
 	}
 	// Materialize only the authorized file. Both reviews still see the full diff.
 	mustGit(t, dev, "sparse-checkout", "set", "--no-cone", "/"+s.Path)
-	mustGit(t, dev, "checkout-index", "-f", s.Path)
+	mustGit(t, dev, "checkout-index", "-f", "--", s.Path)
 	path := filepath.Join(dev, s.Path)
 	data, err := os.ReadFile(path)
 	if err != nil {

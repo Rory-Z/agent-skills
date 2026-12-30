@@ -81,7 +81,7 @@ func TestPublishedAssessment(t *testing.T) {
 		!strings.Contains(body, "&#64;example") || strings.Contains(fix.result.Body, "example") || !strings.Contains(fix.result.Body, "page(nil)") {
 		t.Fatal(verdict, body, err)
 	}
-	if got := res.blockerSummary(lines, &grant{}); got != "new.go:7 Empty input fails." {
+	if got := res.blockerSummary(lines); got != "new.go:7 Empty input fails." {
 		t.Fatal("expected only the blocking location and description", got)
 	}
 	res.Status, res.Reviewed = "blocked", res.Reviewed[:1]

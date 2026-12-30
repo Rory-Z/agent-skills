@@ -12,21 +12,7 @@ import (
 )
 
 func (g *grant) canFix(path string) bool {
-	if g.CommentOnly || g.LegacyAllow != nil || !validPath(path) || strings.EqualFold(path, g.Spec) {
-		return false
-	}
-	name := strings.ToLower(filepath.Base(path))
-	switch name {
-	case "agents.md", "claude.md", "contributing.md", "context.md", "context-map.md", "codeowners",
-		"jenkinsfile", "azure-pipelines.yml", "azure-pipelines.yaml", "bitbucket-pipelines.yml",
-		"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "kubeconfig":
-		return false
-	}
-	switch filepath.Ext(name) {
-	case ".vault", ".key", ".pem", ".p12", ".pfx", ".jks", ".keystore", ".env":
-		return false
-	}
-	return true
+	return !g.CommentOnly && g.LegacyAllow == nil && validPath(path)
 }
 
 func (r *run) candidate(head string) ([]string, error) {
@@ -41,7 +27,7 @@ func (r *run) candidate(head string) ([]string, error) {
 		}
 		path := row[3:]
 		if !r.state.Grant.canFix(path) {
-			return nil, errors.New("fix touches a protected or unsupported path")
+			return nil, errors.New("invalid fix plan or path")
 		}
 		if row[:3] != " D " {
 			info, err := os.Lstat(filepath.Join(r.work(), path))
@@ -90,7 +76,7 @@ func (r *run) checkTree(parent, tree string) (string, error) {
 		attr := strings.Fields(fields[i])
 		path := fields[i+1]
 		if len(attr) != 5 || !r.state.Grant.canFix(path) {
-			return "", errors.New("invalid or protected commit path")
+			return "", errors.New("invalid commit path or plan")
 		}
 		old, next, change := strings.TrimPrefix(attr[0], ":"), attr[1], attr[4]
 		switch {
