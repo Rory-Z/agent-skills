@@ -1,0 +1,4 @@
+interface:
+  display_name: "PR Loop"
+  short_description: "Publish PR reviews and push fixes from Codex"
+  default_prompt: "Run $pr-loop in Rex for my current PR. Publish Review Results and push fixes for blocking findings."
