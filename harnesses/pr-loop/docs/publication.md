@@ -407,6 +407,10 @@ pr-loop status "$url"
 1. Read the reason and the last confirmed blockers for the displayed
    head. Follow the Review Result link for details. A stop before the
    first result on a new head can leave no findings for that head.
+   `Fix Session reported BLOCKED` means the session finished but could
+   not resolve all findings. Its turn and tokens still count. A location
+   marked `protected from automatic edits` can be reviewed. If it needs a
+   direct edit, make that change outside the harness before starting over.
 2. If the output lists a work directory, inspect it before starting over.
    Set `work` to that path and run `git -C "$work" status --short` and
    `git -C "$work" diff HEAD`. An edit can still be untested. A new run

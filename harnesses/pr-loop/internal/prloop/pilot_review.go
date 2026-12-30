@@ -164,7 +164,7 @@ func renderAssessment(res modelReview, p prInfo, lines map[int]changedLine, diff
 
 // Keep the validated locations and descriptions for offline status. Source
 // quotes, traces and advisories stay in the full Review Result.
-func (res modelReview) blockerSummary(lines map[int]changedLine) string {
+func (res modelReview) blockerSummary(lines map[int]changedLine, g *grant) string {
 	var summary []string
 	if res.Status == "blocked" {
 		summary = append(summary, res.Rationale)
@@ -172,7 +172,11 @@ func (res modelReview) blockerSummary(lines map[int]changedLine) string {
 	for _, f := range res.Findings {
 		switch f.Basis {
 		case "standard", "spec", "caller":
-			summary = append(summary, lines[f.Line].where+" "+f.Evidence)
+			line := lines[f.Line]
+			if !g.CommentOnly && !g.canFix(line.path) {
+				line.where += " (protected from automatic edits)"
+			}
+			summary = append(summary, line.where+" "+f.Evidence)
 		}
 	}
 	return strings.Join(summary, "\n")
@@ -362,7 +366,7 @@ func (r *run) assess(head, diff string) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	r.state.Blockers = res.blockerSummary(lines)
+	r.state.Blockers = res.blockerSummary(lines, g)
 	r.state.Context = nil
 	if !g.CommentOnly && !compacted && verdict == "changes-requested" {
 		next := &reviewContext{Head: head, Thread: s.Review, Files: map[string]string{}}
@@ -376,6 +380,8 @@ func (r *run) assess(head, diff string) (string, string, error) {
 	}
 	return verdict, body, nil
 }
+
+const fixBlocked = "Fix Session reported BLOCKED"
 
 func (r *run) edit(s snapshot) error {
 	g := r.state.Grant
@@ -397,8 +403,12 @@ func (r *run) edit(s snapshot) error {
 		return err
 	}
 	r.state.Sessions.Fixes++
-	if strings.TrimSpace(answer) != "FIXED" {
-		return errors.New("Fix Session could not verify or fix all findings")
+	switch strings.TrimSpace(answer) {
+	case "BLOCKED":
+		return errors.New(fixBlocked)
+	case "FIXED":
+		return nil
+	default:
+		return errors.New("unexpected Fix Session response")
 	}
-	return nil
 }

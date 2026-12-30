@@ -105,11 +105,13 @@ func pilotCLIWith(t *testing.T, l *pilotLab) (*pilotLab, RunOptions) {
 				!strings.Contains(text, `"unavailable":{"2":"sensitive filename","3":"unsupported extension"}`) {
 				t.Error("missing policy exclusions on review continuation")
 			}
+		} else if fix && strings.Contains(text, ".github/workflows/timeout.yml:") {
+			answer = "BLOCKED\n\nPRIVATE_EXPLANATION"
 		} else if fix {
 			answer = "FIXED"
 		}
 		item := map[string]any{"type": "message", "role": "assistant", "status": "completed", "id": fmt.Sprintf("msg_%d", n), "content": []any{map[string]any{"type": "output_text", "text": answer, "annotations": []any{}}}}
-		if fix && req.Input[len(req.Input)-1].Type != "function_call_output" {
+		if answer == "FIXED" && req.Input[len(req.Input)-1].Type != "function_call_output" {
 			args, _ := json.Marshal(map[string]string{"cmd": command})
 			item = map[string]any{"type": "function_call", "id": "fc1", "call_id": "call1", "status": "completed", "name": "exec_command", "arguments": string(args)}
 		}
@@ -207,6 +209,26 @@ func TestPilotCLI(t *testing.T) {
 	out.Reset()
 	if err := ShowStatus(o.URL, false, &out); err != nil || !strings.Contains(out.String(), "writer=stopped") ||
 		!strings.Contains(out.String(), fmt.Sprintf("pushes=1/2 tokens=%d ", fullPilotTokens)) {
+		t.Fatal(err, out.String())
+	}
+}
+
+func TestPilotBlockedBeforeEdit(t *testing.T) {
+	l, o := pilotCLIWith(t, pilotLabWith(t, ".github/workflows/timeout.yml", "timeout: 10\n", "timeout: 0\n"))
+	p := l.service
+	g, err := p.api.plan(o, p.rules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	err = p.start(o, g.approval(), &out)
+	s, readErr := savedRun(p.dir)
+	if err == nil || readErr != nil || s.Phase != "blocked" || s.Reason != fixBlocked || s.Review != "changes-requested" ||
+		s.Sessions.Fixes != 1 || s.Tokens != 2*pilotCallTokens || l.posts != 1 || l.pushes != 0 {
+		t.Fatal(err, readErr, out.String())
+	}
+	if err := ShowStatus(o.URL, false, &out); err != nil || !strings.Contains(out.String(), "protected from automatic edits") ||
+		strings.Contains(out.String(), "PRIVATE_EXPLANATION") || mustGit(t, filepath.Join(p.dir, s.Run, "work"), "status", "--porcelain") != "" {
 		t.Fatal(err, out.String())
 	}
 }

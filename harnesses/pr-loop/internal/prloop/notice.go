@@ -38,6 +38,8 @@ func (s *State) developmentNotice(previous string) string {
 			detail = "Verify the outstanding write on GitHub. Do not repeat it."
 		case s.Reason == "review blocked":
 			detail = "Review needs more evidence."
+		case s.Reason == fixBlocked:
+			detail = "The Fix Session could not resolve all findings. Check the evidence and permitted paths."
 		case strings.HasPrefix(s.Reason, "fix budget exhausted"):
 			detail = "Push limit reached."
 		case strings.HasPrefix(s.Reason, "approved check failed"):

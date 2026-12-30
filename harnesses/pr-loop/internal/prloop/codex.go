@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -258,11 +259,21 @@ func parseTurn(out []byte, id string, fork, fix bool, stats *turnStats) (string,
 			return "", "", errors.New("Codex turn failed")
 		}
 	}
-	if thread == "" || (!fork && !done) || (fix && !toolSeen && (stats == nil || message != "BLOCKED")) {
+	if thread == "" || (!fork && !done) {
 		return "", "", errors.New("missing Codex thread or completed turn")
 	}
 	if toolErr != nil {
 		return thread, "", toolErr
+	}
+	if fix {
+		// A refusal may precede any tool use. Keep its explanation private.
+		first, _, _ := strings.Cut(strings.TrimSpace(message), "\n")
+		if stats != nil && strings.TrimSpace(first) == "BLOCKED" {
+			return thread, "BLOCKED", nil
+		}
+		if !toolSeen {
+			return thread, "", errors.New("Fix Session completed without a command, edit or BLOCKED response")
+		}
 	}
 	return thread, message, nil
 }
