@@ -83,7 +83,9 @@ set -- run "$url" --from "$dev" --model YOUR_MODEL \
   These checks cannot detect all secrets inside files.
 - Supply a trusted `--check` command for the authorized change. It runs
   under `/bin/sh -ec` in an isolated checkout of the staged tree without
-  Git metadata or network access. The timeout is one minute. Use a
+  Git metadata or network access. The timeout is one minute. The check uses
+  `PATH=/usr/bin:/bin:/usr/local/bin` regardless of the launching shell.
+  Exit status 127 often means a command is missing from that path. Use a
   self-contained check that fails on the original defect. Prefer an existing
   end-to-end scenario. Verify its artifact before the temporary checkout is
   removed. Keep secrets out of the command. The preview, process arguments,
@@ -180,8 +182,8 @@ controls authorization. A changed plan requires a new decision. A URL, a
 PR description, a model response and a session ID cannot independently
 authorize a run.
 
-Preview the plan again after a change to the review instructions or run
-limits. Plans from versions with a token limit require a new preview.
+Preview the plan again after a change to the review instructions, validation
+`PATH` or run limits. Plans from versions with a token limit require a new preview.
 Use the original binary to reconcile pending writes under the original rules.
 Status can still read earlier file-specific plans. To start a new run,
 preview the repository-wide plan and authorize its new digest. The CLI

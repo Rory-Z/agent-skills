@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
@@ -104,6 +105,8 @@ func (r *run) checkTree(parent, tree string) (string, error) {
 	return strings.Join(staged, "\n"), nil
 }
 
+const checkPath = "PATH=/usr/bin:/bin:/usr/local/bin"
+
 // Test a separate checkout of the exact index. Test artifacts never
 // enter the worktree or share its Git metadata.
 func (r *run) checkCandidate(tree string) error {
@@ -118,7 +121,11 @@ func (r *run) checkCandidate(tree string) error {
 	if got, err := git(r.work(), "write-tree"); err != nil || got != tree {
 		return errors.New("index changed before validation")
 	}
-	if _, err = r.sandbox(dir, true, "/bin/sh", "-ec", r.state.Grant.Check); err != nil {
+	if _, err = r.sandbox(dir, true, "/usr/bin/env", checkPath, "/bin/sh", "-ec", r.state.Grant.Check); err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == 127 {
+			err = fmt.Errorf("%w (check command availability on %s)", err, checkPath)
+		}
 		return fmt.Errorf("approved check failed in isolated checkout: %w", err)
 	}
 	return nil

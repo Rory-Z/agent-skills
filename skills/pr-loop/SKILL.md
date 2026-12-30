@@ -62,6 +62,10 @@ thread and arguments. With `--notify-dev`, check the original Codex home too.
 Stop on any mismatch. If the user requests a preview only or excludes
 publication, show the plan and stop before opening Rex.
 
+Check required system tools with `command -v` under the preview's validation
+`PATH`. Do not run the PR's code in the development checkout. Resolve missing
+tools before launch. Keep tool checks that prevent silent test skips.
+
 ## Launch once in Rex
 
 Set `rex_session` to the local `session_id` from `rex --autostart=false whoami --json`.

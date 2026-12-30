@@ -214,7 +214,7 @@ func TestPilotCLI(t *testing.T) {
 func TestPilotBlockedAfterEdit(t *testing.T) {
 	l, o := pilotCLI(t)
 	o.NotifyDev = true
-	o.Check = "exit 1"
+	o.Check = `test "$PATH" = /usr/bin:/bin:/usr/local/bin; pr-loop-missing-tool`
 	p := l.service
 	g, err := p.api.plan(o, p.rules)
 	if err != nil {
@@ -239,7 +239,7 @@ func TestPilotBlockedAfterEdit(t *testing.T) {
 		if strings.Contains(text, "--publish") || strings.Contains(text, sampleSpec) {
 			t.Fatal("publication flag or source quote in recovery output", text)
 		}
-		for _, want := range []string{"approved check failed", "A timeout of 0 disables waiting.", work, g.previewCommand()} {
+		for _, want := range []string{"approved check failed", "exit status 127", checkPath, "A timeout of 0 disables waiting.", work, g.previewCommand()} {
 			if !strings.Contains(text, want) {
 				t.Fatal(want, text)
 			}

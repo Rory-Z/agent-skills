@@ -67,7 +67,7 @@ Use the development context to verify each blocking finding at the current head.
 func rulesDigest(rules, evidence string, commentOnly bool) string {
 	values := []any{rules, assessInstructions, contextInstructions, finishInstructions, assessmentSchema, fixGates, fixInstructions, maxPushes, maxReviewBytes, maxContextBytes, maxNearbyBytes}
 	if !commentOnly {
-		values = append(values, reuseInstructions, remainingInstructions, suppliedInstructions, refreshInstructions, maxContextFiles)
+		values = append(values, reuseInstructions, remainingInstructions, suppliedInstructions, refreshInstructions, maxContextFiles, checkPath)
 	}
 	if evidence != "" {
 		values = append(values, evidence, verificationInstructions, reviewEvidenceInstructions, fixEvidenceInstructions, maxVerificationBytes, maxArchiveBytes, renderWait, renderPoll)
